@@ -1,0 +1,21 @@
+{
+  "name": "unifyapps-headless-claude",
+  "version": "0.0.13",
+  "private": true,
+  "type": "module",
+  "description": "Build UnifyApps solutions from Claude Code",
+  "license": "MIT",
+  "homepage": "https://github.com/unify-apps/unifyapps-headless-claude",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/unify-apps/unifyapps-headless-claude.git"
+  },
+  "scripts": {
+    "cli": "node scripts/ua.mjs",
+    "test": "node scripts/smoke-test.mjs",
+    "validate": "claude plugin validate ."
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

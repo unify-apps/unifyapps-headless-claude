@@ -1,0 +1,129 @@
+{
+  "mcpServers": {
+    "application-builder": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/application-builder"
+      ]
+    },
+    "object": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/object"
+      ]
+    },
+    "automation-code": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/automation-code"
+      ]
+    },
+    "agent-builder": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/agent-builder"
+      ]
+    },
+    "app-testing": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/app-testing"
+      ]
+    },
+    "connection": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/connection"
+      ]
+    },
+    "solution": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/solution"
+      ]
+    },
+    "evaluation": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/evaluation"
+      ]
+    },
+    "api-gateway": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/api-gateway"
+      ]
+    },
+    "connectors-sdk": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/connectors-sdk"
+      ]
+    },
+    "changeset": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/changeset"
+      ]
+    },
+    "code-builder": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/code-builder"
+      ]
+    },
+    "context-graph": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/context-graph"
+      ]
+    },
+    "playwright": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/playwright-mcp.mjs"
+      ]
+    }
+  }
+}

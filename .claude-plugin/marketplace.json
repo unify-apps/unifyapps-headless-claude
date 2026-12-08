@@ -1,0 +1,16 @@
+{
+  "name": "unifyapps-headless",
+  "owner": {
+    "name": "UnifyApps",
+    "url": "https://github.com/unify-apps/unifyapps-headless-claude"
+  },
+  "plugins": [
+    {
+      "name": "ua",
+      "source": "./",
+      "description": "Build UnifyApps solutions through final spec acceptance, a task graph, parallel builders, and read-back proof.",
+      "strict": true
+    }
+  ],
+  "description": "UnifyApps Headless: build UnifyApps solutions from Claude Code."
+}
