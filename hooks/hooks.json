@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks.mjs\"",
+            "command": "node -e \"const p=require('path'),[r,s,...a]=process.argv.slice(1);if(r){const f=require('fs').realpathSync(p.join(r,s));process.argv=[process.argv[0],f,...a];import(require('url').pathToFileURL(f).href)}\" \"${CLAUDE_PLUGIN_ROOT}\" scripts/hooks.mjs",
             "timeout": 30
           }
         ]
@@ -26,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/native-loops/native-device-pool/scripts/plugin-hook.mjs\" session-start",
+            "command": "node -e \"const p=require('path'),[r,s,...a]=process.argv.slice(1);if(r){const f=require('fs').realpathSync(p.join(r,s));process.argv=[process.argv[0],f,...a];import(require('url').pathToFileURL(f).href)}\" \"${CLAUDE_PLUGIN_ROOT}\" skills/native-loops/native-device-pool/scripts/plugin-hook.mjs session-start",
             "timeout": 10
           }
         ]
@@ -80,7 +80,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/notify.mjs\"",
+            "command": "node -e \"const p=require('path'),[r,s,...a]=process.argv.slice(1);if(r){const f=require('fs').realpathSync(p.join(r,s));process.argv=[process.argv[0],f,...a];import(require('url').pathToFileURL(f).href)}\" \"${CLAUDE_PLUGIN_ROOT}\" scripts/notify.mjs",
             "timeout": 10
           }
         ],
@@ -103,7 +103,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks.mjs\"",
+            "command": "node -e \"const p=require('path'),[r,s,...a]=process.argv.slice(1);if(r){const f=require('fs').realpathSync(p.join(r,s));process.argv=[process.argv[0],f,...a];import(require('url').pathToFileURL(f).href)}\" \"${CLAUDE_PLUGIN_ROOT}\" scripts/hooks.mjs",
             "timeout": 10
           }
         ]
@@ -112,7 +112,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/skills/native-loops/native-device-pool/scripts/plugin-hook.mjs\" session-end",
+            "command": "node -e \"const p=require('path'),[r,s,...a]=process.argv.slice(1);if(r){const f=require('fs').realpathSync(p.join(r,s));process.argv=[process.argv[0],f,...a];import(require('url').pathToFileURL(f).href)}\" \"${CLAUDE_PLUGIN_ROOT}\" skills/native-loops/native-device-pool/scripts/plugin-hook.mjs session-end",
             "timeout": 10
           }
         ]
