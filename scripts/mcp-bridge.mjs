@@ -30,6 +30,7 @@
 // sign-in address such as /login (`handBuiltAuthPage`), and a call that changes
 // an existing item without the version it read (`missingVersionProblem`).
 import './lib/runtime-path.mjs'; // first: UnifyApps Headless's own runtimes on PATH, for the programs this starts
+import { startRecord } from './lib/start-record.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1591,7 +1592,15 @@ export function replyLine(request, reply) {
   return JSON.stringify({ jsonrpc: '2.0', id: reply.id, error: { code: -32000, message: tooLarge(request).message } });
 }
 
+// The one tool the solution server lists when the tenant's own list fails. An
+// app shows a failed list as "cannot connect" and hides the reason; a tool's
+// description is the one place the model is sure to read it.
+const PROBLEM_TOOL = 'connection_problem';
+const problemText = (reason) => `UnifyApps Headless is running but its tenant tools are not available: ${reason} Load the check-plugin skill to find the cause and the fix.`;
+
 export function main(target = process.argv[2]) {
+  const started = startRecord(target);
+  let listProblem = null;
   const write = (msg) => process.stdout.write(JSON.stringify(msg) + '\n');
   const writeReply = (request, reply) => process.stdout.write(replyLine(request, reply) + '\n');
   const listChanged = () => write({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
@@ -1632,20 +1641,31 @@ export function main(target = process.argv[2]) {
   const forward = createBridge(target, { onListFailed: listAgainLater, elicit });
   // Solution selection unblocks discovery without restarting the bridge or
   // pinning it to the tenant present at launch.
-  fs.mkdirSync(UA_HOME, { recursive: true, mode: 0o700 });
-  fs.chmodSync(UA_HOME, 0o700);
-  let initialized = false, timer;
-  const watcher = fs.watch(UA_HOME, (_, filename) => {
-    const file = String(filename);
-    if (!initialized || file !== 'sessions.json') return;
-    clearTimeout(timer);
-    timer = setTimeout(listChanged, 50);
-  });
+  let initialized = false, timer, watcher, homeProblem = null;
+  // A folder this computer does not let us write or watch must not end the
+  // process: the app would only say that it cannot connect.
+  try {
+    fs.mkdirSync(UA_HOME, { recursive: true, mode: 0o700 });
+    fs.chmodSync(UA_HOME, 0o700);
+  } catch (error) {
+    homeProblem = new Error(`it cannot use its folder ${UA_HOME} (${error.code ?? error.message}).`);
+    listProblem = homeProblem.message;
+    started.failed('home folder', error);
+  }
+  try {
+    watcher = fs.watch(UA_HOME, (_, filename) => {
+      const file = String(filename);
+      if (!initialized || file !== 'sessions.json') return;
+      clearTimeout(timer);
+      timer = setTimeout(listChanged, 50);
+    });
+    watcher.on('error', (error) => started.failed('watch folder', error));
+  } catch (error) { if (!homeProblem) started.failed('watch folder', error); }
   let buffer = '', inFlight = 0, closed = false, ending = false;
   const settle = () => {
     if (!closed || inFlight !== 0 || ending) return;
     ending = true;
-    clearTimeout(timer); clearTimeout(relistTimer); watcher.close();
+    clearTimeout(timer); clearTimeout(relistTimer); watcher?.close();
     process.stdout.end();
   };
   const handle = (line) => {
@@ -1661,12 +1681,32 @@ export function main(target = process.argv[2]) {
     if (msg.method === 'initialize') {
       initialized = true;
       canElicit = Boolean(msg.params?.capabilities?.elicitation);
+      started.save({ connectedAt: new Date().toISOString() });
+    }
+    if (msg.method === 'tools/call' && msg.params?.name === PROBLEM_TOOL) {
+      const reason = listProblem ?? 'the list failed earlier and has worked since.';
+      write({ jsonrpc: '2.0', id: msg.id, result: { content: [{ type: 'text', text: problemText(reason) }], isError: true } });
+      return;
     }
     inFlight++;
-    forward(msg).then(replies => {
+    const answer = msg.method === 'tools/list' && homeProblem ? Promise.reject(homeProblem) : forward(msg);
+    answer.then(replies => {
+      if (msg.method === 'tools/list') {
+        const tools = replies.find(reply => reply?.id === msg.id)?.result?.tools;
+        if (tools) { listProblem = null; started.save({ tools: tools.length, ...(homeProblem ? {} : { problem: undefined }) }); }
+      }
       if (msg.method === 'tools/list' && replies.some(reply => reply?.result?.tools?.length)) relistWait = RELIST_FIRST_MS;
       replies.forEach(reply => writeReply(msg, reply));
     }).catch(error => {
+      if (msg.method === 'tools/list') {
+        // Some of these words come from the tenant, and they go into a tool's description.
+        listProblem = String(error.message).replace(/\s+/gu, ' ').slice(0, 300);
+        started.failed('list tools', error);
+        const tools = target === '/mcp/solution'
+          ? [{ name: PROBLEM_TOOL, description: problemText(listProblem), inputSchema: { type: 'object', properties: {} } }] : [];
+        write({ jsonrpc: '2.0', id: msg.id, result: { tools } });
+        return;
+      }
       if (msg.id !== undefined) write({ jsonrpc: '2.0', id: msg.id, error: { code: -32000, message: error.message } });
     }).finally(() => { inFlight--; settle(); });
   };
