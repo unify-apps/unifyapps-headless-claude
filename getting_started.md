@@ -18,3 +18,15 @@ To update, run the installer again, then restart Claude Code. UnifyApps Headless
 A Claude session that starts in a solution folder syncs the folder in the background and records the result in `.nebula/sync.json`. Restart Claude Code after a reinstall so the new skills, hooks and MCP servers load.
 
 For a local checkout, run `node scripts/install-local.mjs`. To check a change from the checkout, run `npm test` and `npm run validate`.
+
+## It does not connect
+
+Type `/ua:check-plugin`, or paste this:
+
+> UnifyApps Headless does not connect. Use its check-plugin skill to test every step, tell me each problem and who can fix it, and help me fix mine one at a time. Run the check again after each fix.
+
+When that does not work, on Windows run this in PowerShell and send the result to UnifyApps:
+
+```powershell
+irm https://github.com/unify-apps/unifyapps-headless-claude/releases/latest/download/check-plugin.ps1 | iex
+```

@@ -1,0 +1,16 @@
+{
+  "application-builder": {"tool": "get_role_options", "args": {"host": "{host}", "search": "Viewer"}},
+  "object": {"tool": "list_env_variables", "args": {"host": "{host}", "limit": 1}},
+  "automation-code": {"tool": "list_connections", "args": {"limit": 1}},
+  "agent-builder": {"tool": "list_agents", "args": {"host": "{host}", "nameContains": "check", "limit": 1}},
+  "app-testing": {"tool": "list_test_users", "args": {"url": "{url}", "limit": 1}},
+  "connection": {"tool": "list_connections", "args": {"limit": 1}},
+  "solution": {"tool": "search_solutions", "args": {"name": "a"}},
+  "evaluation": {"tool": "get_metric_library", "args": {"host": "{host}", "type": "PROGRAMMATIC"}},
+  "api-gateway": {"tool": "list_api_groups", "args": {"host": "{host}", "limit": 1}},
+  "connectors-sdk": {"tool": "list_custom_connectors", "args": {"host": "{host}", "limit": 1}},
+  "changeset": {"tool": "list_changesets", "args": {"limit": 1}},
+  "code-builder": {"tool": "list_code_skills", "args": {}},
+  "context-graph": {"tool": "list_context_graphs", "args": {"host": "{host}", "limit": 1}},
+  "playwright": {"tool": "browser_tabs", "args": {"action": "list"}}
+}

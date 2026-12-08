@@ -22,6 +22,8 @@ jobs:
       # target exists, every skill has a valid SKILL.md, and a delete still waits
       # for the person. See scripts/smoke-test.mjs.
       - run: npm test
+      # Breaks one part at a time and expects the check-plugin skill to name it.
+      - run: node scripts/release/check-plugin-test.mjs
 
   windows:
     name: windows install
@@ -41,6 +43,52 @@ jobs:
           powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1 --list
           if ($LASTEXITCODE -ne 0) { throw "install.ps1 exited $LASTEXITCODE" }
           if (-not (Test-Path (Join-Path $env:UA_HOME 'runtime\node\node.exe'))) { throw 'install.ps1 did not install the private Node' }
+
+  windows-check:
+    name: windows check-plugin
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: node scripts/release/check-plugin-test.mjs
+      # The check a person runs when nothing connects, in both PowerShells, with
+      # and without Node. It must name the step that fails.
+      - name: check-plugin.ps1
+        shell: powershell
+        run: |
+          $script = 'skills\check-plugin\scripts\check-plugin.ps1'
+          $env:UA_HOME = Join-Path $env:RUNNER_TEMP 'ua-check'
+          foreach ($shell in 'powershell', 'pwsh') {
+            $out = & $shell -NoProfile -ExecutionPolicy Bypass -File $script --json | Out-String
+            Write-Host $out
+            $rows = ($out | ConvertFrom-Json).rows
+            foreach ($step in 'node', 'files', 'home', 'servers') {
+              if (($rows | Where-Object { $_.step -eq $step }).result -ne 'works') { throw "$shell`: $step does not work" }
+            }
+            if (($rows | Where-Object { $_.step -eq 'tenant' }).code -ne 'NOT_SET_UP') { throw "$shell`: expected NOT_SET_UP" }
+          }
+          $pwsh = (Get-Command pwsh).Source; $ps = (Get-Command powershell).Source
+          $env:NODE_OPTIONS = '--no-such-flag'
+          foreach ($shell in $ps, $pwsh) {
+            $out = & $shell -NoProfile -ExecutionPolicy Bypass -File $script | Out-String
+            if ($out -notmatch 'NODE_OPTIONS') { throw "a broken NODE_OPTIONS was not named: $out" }
+          }
+          Remove-Item Env:NODE_OPTIONS
+          $copy = Join-Path $env:RUNNER_TEMP 'broken-check'
+          Copy-Item -Recurse (Split-Path $script) $copy
+          Set-Content (Join-Path $copy 'report.mjs') 'not code('
+          foreach ($shell in $ps, $pwsh) {
+            $out = & $shell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $copy 'check-plugin.ps1') --json | Out-String
+            if ($out -notmatch 'CHECK_CRASHED') { throw "a broken check was not named: $out" }
+          }
+          $env:Path = "$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          foreach ($shell in $ps, $pwsh) {
+            $out = & $shell -NoProfile -ExecutionPolicy Bypass -File $script | Out-String
+            if ($out -notmatch 'NODE_MISSING') { throw "missing Node was not named: $out" }
+          }
+          exit 0
 
   manifest:
     name: plugin manifest

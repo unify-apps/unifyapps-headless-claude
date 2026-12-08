@@ -221,7 +221,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.prepare.outputs.tag }}
-        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file dist/notes.md --latest dist/release.json install.sh install.ps1
+        run: gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "$TAG" --notes-file dist/notes.md --latest dist/release.json install.sh install.ps1 skills/check-plugin/scripts/check-plugin.ps1
 
       - name: move main to the release
         run: git push origin HEAD:main

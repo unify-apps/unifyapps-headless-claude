@@ -164,6 +164,8 @@ Run `permissions.mjs check --json` (with `node`, like every command). It only re
 
 ## Tenant tools
 
+When an MCP server cannot connect, or the tools are still missing after a restart, load `check-plugin` and follow it.
+
 The bridges use `https://<host>/llm-tools`, or a saved replacement, on every call. They list their tools as soon as `solution storage-check` has registered the sign-in, before any solution is open. A `create_solution` failure follows Creating a solution, never `solution mcp-setup`. When a tenant tool call fails for a reason other than expired sign-in or a refused `AGENT_LLM_TOOLS` permission, or the health check fails, run `solution mcp-setup --tenant <host> --json` once. On failure show the failed base and the checks that really ran; a check that never ran (no sign-in, a bad URL) is said as such. Stop work that needs the tools and ask `The following MCP URL is not working. Would you wish to provide it yourself?` with `Provide URL`, `Retry` (the default base again) and `Stop` (MCP work stays stopped). `Provide URL` asks for the HTTPS base and passes the answer, shell-quoted, to `solution mcp-setup --tenant <host> --url <answer> --json`. The URL must be on `<host>` or a subdomain of it, because the tenant sign-in travels with every call.
 
 ## The folder
