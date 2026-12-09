@@ -362,7 +362,7 @@ async function main(argv) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).then((result) => {
     process.stdout.write(`${JSON.stringify(result, null, 1)}\n`);
     if (result && result.ok === false) process.exitCode = 1;

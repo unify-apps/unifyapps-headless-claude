@@ -6,7 +6,7 @@
 //   node layout.mjs <dump.json> [--width <w>] [--json]
 //
 // Node 22; contrast comes from web-browser's colour library. Exit 2 on usage, 1 when the file is unreadable.
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -120,4 +120,4 @@ export function main(argv = process.argv.slice(2)) {
   process.stdout.write(`${JSON.stringify(signals, null, argv.includes('--json') ? 0 : 1)}\n`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

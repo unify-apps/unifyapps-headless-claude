@@ -540,7 +540,7 @@ async function main(argv) {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).then((result) => {
     // Through the redactor too: nothing here should carry a secret, and this is the last gate.
     process.stdout.write(`${redact(JSON.stringify(result, null, 1))}\n`);

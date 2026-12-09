@@ -1,6 +1,6 @@
 ---
 name: check-plugin
-description: "Checks that UnifyApps Headless works on this computer and in this app, and finds why it does not: Node, the plugin's files, each MCP server's start, the guard, the app's own policy, the network, the sign-in, the tenant's tools, one read, and on request one test object. Saves a report with no private details, with what to do next. Use when the person types /ua:check-plugin or asks whether UnifyApps Headless works here, and when an MCP server cannot connect or fails to start, UnifyApps tools are missing after setup or a reload, setup cannot reach the tenant, or a connection_problem tool is listed."
+description: "Checks that UnifyApps Headless works on this computer and in this app, and finds why it does not: Node, the plugin's files, each MCP server's start, the guard, the app's own policy, a browser, the network, the sign-in, the tenant's tools, one read, and on request one test object. Saves a report with no private details, with what to do next. Use when the person types /ua:check-plugin or asks whether UnifyApps Headless works here, and when an MCP server cannot connect or fails to start, UnifyApps tools are missing after setup or a reload, setup cannot reach the tenant, or a connection_problem tool is listed."
 allowed-tools: Bash(bash:*), Bash(powershell:*), Read, ToolSearch
 ---
 

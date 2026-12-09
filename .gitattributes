@@ -1,0 +1,2 @@
+# Byte for byte as Playwright ships it: no line endings changed on Windows.
+tools/playwright/playwright-core/** -text linguist-vendored

@@ -151,10 +151,6 @@ try {
   const privateNode = path.join(RUNTIME_HOME, 'node', 'bin', 'node');
   if (nodeCommand(privateNode) !== privateNode || nodeCommand('/usr/local/bin/node') !== 'node') problems.push('nodeCommand does not pin the private Node only');
   if (!runtimePath('/usr/bin').startsWith(path.join(RUNTIME_HOME, 'node'))) problems.push('runtimePath does not put the private Node first');
-  const { npmShellEnv } = await import(new URL('./lib/node-launch.mjs', import.meta.url));
-  if (npmShellEnv({}, 'darwin', () => true).npm_config_script_shell !== '/bin/zsh') problems.push('npx on macOS would run its package through /bin/sh, which is bash');
-  if (npmShellEnv({ npm_config_script_shell: '/bin/dash' }, 'darwin', () => true).npm_config_script_shell !== '/bin/dash') problems.push('npmShellEnv replaced a shell the person chose');
-  if ('npm_config_script_shell' in npmShellEnv({}, 'linux', () => true)) problems.push('npmShellEnv changed npm on Linux');
   for (const file of LAUNCH_FILES) {
     fs.mkdirSync(path.dirname(path.join(probe, file)), { recursive: true });
     fs.copyFileSync(path.join(root, file), path.join(probe, file));
@@ -354,7 +350,14 @@ try {
   const problems = [];
   if (Object.keys(versions).length < 2) problems.push(`only ${Object.keys(versions).join(', ')} carry a version`);
   if (distinct.length !== 1) problems.push(`the manifests disagree: ${JSON.stringify(versions)}`);
-  if (source !== './' && !(source?.source === 'url' && source.ref === `v${distinct[0]}`)) problems.push(`the catalogue names ${JSON.stringify(source)}, not this folder or v${distinct[0]}`);
+  // A pull request raises the version first, and the catalogue keeps naming the last
+  // release until publish has made the new tag: a tag that is not there cannot be installed.
+  const parts = (version) => String(version).split('.').map(Number);
+  const released = /^v(\d+\.\d+\.\d+)$/u.exec(source?.ref ?? '')?.[1];
+  const [mine, theirs] = [parts(distinct[0]), parts(released)];
+  const at = mine.findIndex((part, i) => part !== theirs[i]);
+  const notNewer = Boolean(released) && (at < 0 || theirs[at] < mine[at]);
+  if (source !== './' && !(source?.source === 'url' && notNewer)) problems.push(`the catalogue names ${JSON.stringify(source)}, not this folder, v${distinct[0]} or an earlier release`);
   record(`every manifest says ${distinct.join(' / ')} and the catalogue agrees`, problems.length === 0, problems.join('\n        '));
 } catch (error) {
   record('every manifest carries one version', false, error.message);

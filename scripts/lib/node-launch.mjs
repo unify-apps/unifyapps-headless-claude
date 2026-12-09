@@ -104,15 +104,3 @@ export function pinNode(dir, command = nodeCommand()) {
   }
   return changed;
 }
-
-/**
- * `env` with npm told which shell runs a package's command (`npx <package>`).
- * npm uses /bin/sh by default, and on macOS /bin/sh starts bash, so `npx` would
- * need bash there; zsh, which every Mac has, does the same job. A shell the
- * person set (npm_config_script_shell) is kept, and other systems are left as
- * they are (Linux's /bin/sh is usually dash, Windows uses cmd.exe).
- */
-export function npmShellEnv(env = process.env, platform = process.platform, exists = fs.existsSync) {
-  if (platform !== 'darwin' || env.npm_config_script_shell || env.NPM_CONFIG_SCRIPT_SHELL || !exists('/bin/zsh')) return env;
-  return { ...env, npm_config_script_shell: '/bin/zsh' };
-}

@@ -11,7 +11,7 @@
 // transition's blank, flash or jump is on record.
 //
 // Exit codes: 0 done · 1 a browser command failed · 2 usage.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, realpathSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -137,4 +137,4 @@ export function main(argv = process.argv.slice(2)) {
   process.stdout.write(values.json ? `${JSON.stringify(result)}\n` : `saved ${result.files.png} ${result.files.yml} ${result.files.json}${result.files.layout ? ` ${result.files.layout}` : ''} (${result.treeLines} tree lines, ${result.elements} elements)\n`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

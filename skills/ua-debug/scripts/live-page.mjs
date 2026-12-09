@@ -127,7 +127,7 @@ export async function main(argv = process.argv.slice(2), env = process.env) {
   throw new Exit(`unknown command ${command}\n\n${HELP}`, 2);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
     process.stderr.write(`${error.message}\n`);
     if (Number.isInteger(error.code)) process.exit(error.code);

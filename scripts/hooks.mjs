@@ -305,4 +305,4 @@ export async function main() {
     if (output) process.stdout.write(JSON.stringify(output) + '\n');
   } catch (error) { process.stderr.write('UnifyApps Headless could not checkpoint local context. The saved platform records remain available.\n'); }
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

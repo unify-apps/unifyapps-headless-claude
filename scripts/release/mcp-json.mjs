@@ -35,7 +35,7 @@ export function mcpJsonIsCurrent(root = ROOT) {
   try { return fs.readFileSync(path.join(root, MCP_JSON), 'utf8') === mcpJson(root); } catch { return false; }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--check')) {
     if (!mcpJsonIsCurrent()) { console.error(`${MCP_JSON} is out of date: run node scripts/release/mcp-json.mjs`); process.exit(1); }
   } else writeMcpJson();

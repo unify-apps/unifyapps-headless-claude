@@ -42,6 +42,7 @@
  *                       request that is not a GET; never a header or a cookie
  *                       (traversal.md, Creation walks and the request log).
  */
+import { realpathSync } from 'node:fs';
 import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -290,4 +291,4 @@ function main() {
   process.exit(exitCode);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

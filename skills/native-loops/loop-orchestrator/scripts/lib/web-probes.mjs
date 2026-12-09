@@ -1,7 +1,7 @@
 // The WEB probes: what a WEB app's loops need on this laptop. A WEB device is a browser, so
 // there is no simulator, Xcode, iOS runtime, Rosetta, argent, baguette, pool or Preview app to
-// check; only Node, npx (browser.mjs runs playwright-cli through it), Playwright's
-// Chrome for Testing on disk, and how many browsers this laptop runs at once.
+// check; only Node, a browser (Playwright's Chrome for Testing,
+// else the Chrome or Edge on this computer), and how many browsers this laptop runs at once.
 //
 // Chrome for Testing lives where Playwright keeps its browsers: $PLAYWRIGHT_BROWSERS_PATH, else
 // ~/Library/Caches/ms-playwright (macOS), ~/.cache/ms-playwright (Linux),
@@ -15,7 +15,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_CAP, GB_PER_BROWSER, browsersFor, freeFromMeminfo, freeFromVmStat } from '../../../../web-loops/web-browser/scripts/capacity.mjs';
 import { capacity } from './capacity.mjs';
-import { firstLine, run, runAsync, which } from './exec.mjs';
+import { run } from './exec.mjs';
+import { BROWSER_NAMES, installedBrowsers as channels, playwrightBrowsersDir } from '../../../../../scripts/platform/browsers.mjs';
 import { PLUGIN_ROOT } from './paths.mjs';
 
 // The rule (about one browser per GB of free memory, never above the cap) and the readers of
@@ -36,15 +37,7 @@ function row(tool, group, fields) {
   };
 }
 
-/** Where Playwright keeps its browsers on this machine. */
-export function playwrightBrowsersDir(env = process.env, platform = process.platform) {
-  const set = env.PLAYWRIGHT_BROWSERS_PATH;
-  if (set && set !== '0') return path.resolve(set);
-  const home = env.HOME || os.homedir();
-  if (platform === 'darwin') return path.join(home, 'Library', 'Caches', 'ms-playwright');
-  if (platform === 'win32') return path.join(env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'ms-playwright');
-  return path.join(env.XDG_CACHE_HOME || path.join(home, '.cache'), 'ms-playwright');
-}
+export { playwrightBrowsersDir };
 
 /** Pure: the installed Chrome for Testing folders of a listing, newest revision first. */
 export function installedBrowsers(names, isComplete = () => true) {
@@ -57,6 +50,10 @@ export function probeBrowser({ env = process.env } = {}) {
   let names = [];
   try { names = fs.readdirSync(dir); } catch { /* not there yet */ }
   const found = installedBrowsers(names, (name) => fs.existsSync(path.join(dir, name, 'INSTALLATION_COMPLETE')));
+  const [instead] = channels(env);
+  if (!found.length && instead) {
+    return row('browser', 'web', { present: true, detail: `Playwright's Chrome for Testing is not in ${dir}; UnifyApps Headless's browser downloads it on first use, or uses the ${BROWSER_NAMES[instead]} on this computer` });
+  }
   if (!found.length) {
     return row('browser', 'web', {
       present: false,
@@ -66,16 +63,6 @@ export function probeBrowser({ env = process.env } = {}) {
   }
   const revision = /(\d+)$/u.exec(found[0])?.[1] ?? null;
   return row('browser', 'web', { present: true, version: revision, detail: `Chrome for Testing ${found[0]} in ${dir}${found.length > 1 ? ` (+${found.length - 1} older)` : ''}`, data: { dir, folders: found } });
-}
-
-export async function probeNpx() {
-  const bin = which('npx');
-  if (!bin) {
-    return row('npx', 'web', { present: false, detail: 'npx is not on PATH; browser.mjs runs playwright-cli through it (npm ships it with Node)', fixCommand: 'install Node 22 or newer with npm (it brings npx)', fixKind: 'manual' });
-  }
-  const result = await runAsync('npx', ['--version'], { timeout: 10_000 });
-  const version = firstLine(result.stdout) || null;
-  return row('npx', 'web', { present: true, version, detail: `npx ${version ?? '?'} at ${bin}; runs playwright-cli for browser.mjs` });
 }
 
 /** Free memory in bytes: vm_stat (macOS), /proc/meminfo (Linux), else os.freemem(). */

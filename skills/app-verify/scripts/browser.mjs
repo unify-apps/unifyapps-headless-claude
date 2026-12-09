@@ -16,22 +16,22 @@
  * browser, a profile, cookies, storage or an output folder, and nothing lands
  * in the solution's working folder by accident.
  *
- * Each command is one run of the pinned `@playwright/cli` through `npx --prefer-offline -y`:
- * the cached copy starts without a registry round trip, and a machine that has never run it
- * still fetches it once.
+ * Each command is one run of the playwright-cli that ships in `tools/playwright`, with this
+ * Node: no npm, which many companies block.
  *
  * `open` gets `--profile=<folder>/profile` unless it names a profile itself. The profile is on
  * disk because Chrome dies at launch with an in-memory one on managed Macs (mandatory cloud
  * enrollment), which is playwright-cli's default.
  *
- * The browser is Playwright's Chrome for Testing (`--browser=chromium`), never the person's
- * own Chrome app. macOS treats every running copy of one app as that app: a link clicked in
- * Slack, and a Dock click on Chrome, go to a running copy. A copy of their Chrome that we
- * started took their links while their own Chrome was closed, and a hidden one shows
- * nothing at all. Chrome for Testing is another app (`com.google.chrome.for.testing`), so
- * it never gets them. Every `open` installs it first when it is missing (about 100 MB, once
- * per machine; under a second when it is there). `node browser.mjs --install` does only
- * that, with Playwright's download progress on stderr, for the app-test-author skill's
+ * The browser is Playwright's Chrome for Testing (`--browser=chromium`) wherever it can be.
+ * macOS treats every running copy of one app as that app: a link clicked in Slack, and a Dock
+ * click on Chrome, go to a running copy. A copy of the person's Chrome that we started took
+ * their links while their own Chrome was closed, and a hidden one shows nothing at all. Chrome
+ * for Testing is another app (`com.google.chrome.for.testing`), so it never gets them. `open`
+ * downloads it when it is missing (about 100 MB, once per machine). When it cannot be
+ * downloaded or started, `open` uses the Chrome or Edge on this computer, each on a profile of
+ * its own (scripts/platform/browsers.mjs). `node browser.mjs --install` only gets a browser
+ * ready, with Playwright's download progress on stderr, for the app-test-author skill's
  * Playwright server, which opens the same browser.
  *
  * Every call prints `browser: <folder>` to stderr before it runs, so a caller sees which browser
@@ -139,7 +139,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEVICE_SIZES } from "../../../scripts/lib/page-jobs.mjs";
-import { npmShellEnv } from "../../../scripts/lib/node-launch.mjs";
+import { BROWSER_NAMES, browserNow, chromeForTestingReady, installedBrowsers } from "../../../scripts/platform/browsers.mjs";
+import { UA_HOME } from "../../../scripts/lib/session-paths.mjs";
 import { fullPageSize, hasText, isCodeAppRoute, isTenantRoute, pageShown, recordCalls, wrongLanding } from "./page-checks.mjs";
 
 // `calls` (and anything else here printing JSON) can write to a reader that
@@ -149,14 +150,12 @@ import { fullPageSize, hasText, isCodeAppRoute, isTenantRoute, pageShown, record
 // written anyway.
 process.stdout.on("error", (err) => { if (err.code === "EPIPE") { process.exit(0); return; } throw err; });
 
-const CLI = "@playwright/cli@0.1.21";
-/**
- * How every playwright-cli command is started. `--prefer-offline` makes npx run the copy in
- * its cache without asking the npm registry first, and still fetch it when it is missing. A
- * bare `npx -y` revalidates the package against the registry on every command, and a snapshot
- * or click waited up to 80 s for that answer on a slow network (0.6 s with the flag).
- */
-const NPX_ARGS = ["--prefer-offline", "-y", CLI];
+const CLI = path.resolve(import.meta.dirname, "../../../tools/playwright/cli.cjs");
+// A blocked download is tried again after a day, so it does not slow every browser down.
+const DOWNLOAD_AGAIN_MS = 24 * 60 * 60 * 1000;
+const OPEN_CAP_MS = 60 * 1000;
+const DOWNLOAD_CAP_MS = 15 * 60 * 1000;
+const downloadFailedFile = () => path.join(UA_HOME, "browser-download-failed.json");
 const REFUSED = new Set(["close-all", "kill-all", "attach", "detach"]);
 // In a browser signed in as the person, these print or save the sign-in. A
 // text check like this stops the plain ways, not a determined shell.
@@ -197,16 +196,6 @@ const isShotWidth = (w) => DEVICE_SIZES.some((s) => s.width === Number(w))
 function fail(message, code = 2) {
   process.stderr.write(`${message}\n`);
   process.exit(code);
-}
-
-/** npx from PATH first, then the one installed beside this node, as a machine with only the private Node has it. */
-function resolveNpx() {
-  const name = process.platform === "win32" ? "npx.cmd" : "npx";
-  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
-    if (dir && fs.existsSync(path.join(dir, name))) return path.join(dir, name);
-  }
-  const beside = path.join(path.dirname(process.execPath), name);
-  return fs.existsSync(beside) ? beside : name;
 }
 
 const keyOf = (folder) => crypto.createHash("sha256").update(folder).digest("hex").slice(0, 12);
@@ -272,13 +261,15 @@ export function setFakeMedia(folder, on) {
 }
 
 /** Runs playwright-cli in this folder's session. `capture` keeps its output for this script. */
-function cli(folder, args, { capture = false } = {}) {
-  return spawnSync(resolveNpx(), [...NPX_ARGS, `-s=${sessionName(folder)}`, ...args], {
-    cwd: folder,
-    encoding: "utf8",
-    stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit",
-    shell: process.platform === "win32",
-    env: npmShellEnv(),
+function cli(folder, args, { capture = false, timeout } = {}) {
+  return playwright(folder, [`-s=${sessionName(folder)}`, ...args], { stdio: capture ? ["ignore", "pipe", "pipe"] : "inherit", timeout });
+}
+
+function playwright(cwd, args, options) {
+  return spawnSync(process.execPath, [CLI, ...args], {
+    cwd, encoding: "utf8", windowsHide: true, ...options,
+    // The computer's own certificates too: a company that reads HTTPS signs the download with its own.
+    env: { ...process.env, NODE_USE_SYSTEM_CA: process.env.NODE_USE_SYSTEM_CA ?? "1", PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT: process.env.PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT ?? "15000" },
   });
 }
 
@@ -303,20 +294,54 @@ function runCode(folder, source) {
 export const INSTALL_NOTICE = "Getting Playwright's Chrome for Testing ready for UnifyApps Headless's browsers. The first time on this machine it downloads the browser, which can take several minutes on a slow network; Playwright's progress follows.";
 
 /**
- * Installs Chrome for Testing when it is missing; quick when it is there. With
- * `progress`, Playwright's own download output goes to stderr as it comes,
- * after INSTALL_NOTICE; otherwise it is kept and shown only on a failure.
+ * Downloads Chrome for Testing when it is missing. Answers why it could not, or null. With
+ * `progress`, Playwright's own download output goes to stderr as it comes, after
+ * INSTALL_NOTICE, and a download that failed before is tried again at once.
  */
 function installBrowser(cwd, { progress = false } = {}) {
-  if (progress) process.stderr.write(`${INSTALL_NOTICE}\n`);
-  const run = spawnSync(resolveNpx(), [...NPX_ARGS, "install-browser", "chrome-for-testing"], {
-    cwd, encoding: "utf8", stdio: progress ? ["ignore", 2, 2] : ["ignore", "pipe", "pipe"], shell: process.platform === "win32", env: npmShellEnv(),
-  });
-  if (run.error || run.status !== 0) {
-    const detail = run.error?.message ?? (progress ? `playwright-cli exited ${run.status}, see its output above` : outputOf(run));
-    fail(`Could not install Playwright's Chrome for Testing: ${detail}. Mark the visual proof UNVERIFIED — no browser to open.`, 3);
+  if (!progress && chromeForTestingReady()) return null;
+  if (!progress && installedBrowsers().length) {
+    try {
+      const failed = JSON.parse(fs.readFileSync(downloadFailedFile(), "utf8"));
+      if (Date.now() - failed.at < DOWNLOAD_AGAIN_MS) return failed.why;
+    } catch { /* never failed */ }
   }
-  if (/downloaded to/u.test(`${run.stdout ?? ""}${run.stderr ?? ""}`)) process.stderr.write("Installed Playwright's Chrome for Testing for UnifyApps Headless's browsers, once for this machine.\n");
+  if (progress) process.stderr.write(`${INSTALL_NOTICE}\n`);
+  const run = playwright(cwd, ["install-browser", "chrome-for-testing"], { stdio: progress ? ["ignore", 2, 2] : ["ignore", "pipe", "pipe"], timeout: DOWNLOAD_CAP_MS });
+  if (!run.error && run.status === 0) {
+    fs.rmSync(downloadFailedFile(), { force: true });
+    if (!progress) process.stderr.write("Installed Playwright's Chrome for Testing for UnifyApps Headless's browsers, once for this machine.\n");
+    return null;
+  }
+  const cause = /\b(?:E[A-Z]{4,}|[A-Z]+_CERT_[A-Z_]+|UNABLE_TO_[A-Z_]+|server returned code \d+)\b/u.exec(`${run.stdout ?? ""}${run.stderr ?? ""}`)?.[0];
+  const why = `it could not be downloaded (${run.error?.code ?? cause ?? (progress ? "see the output above" : outputOf(run))})`;
+  try {
+    fs.mkdirSync(UA_HOME, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(downloadFailedFile(), JSON.stringify({ at: Date.now(), why }), { mode: 0o600 });
+  } catch { /* tried again next time */ }
+  return why;
+}
+
+/** The folder of one browser's profile: a browser can refuse a profile another one made. */
+const profileFolder = (root, name) => path.join(root, name === "chromium" ? "profile" : `profile-${name}`);
+
+/**
+ * Opens the first browser that starts, with its profile in `root`. Answers playwright-cli's run,
+ * or why each browser did not start.
+ */
+function openBrowser(folder, root, args) {
+  const why = [];
+  for (const name of ["chromium", ...installedBrowsers()]) {
+    const problem = name === "chromium" ? installBrowser(folder) : null;
+    if (problem) { why.push(`${BROWSER_NAMES[name]}: ${problem}`); continue; }
+    const run = cli(folder, ["open", ...args, `--browser=${name}`, `--profile=${profileFolder(root, name)}`], { capture: true, timeout: OPEN_CAP_MS });
+    if (!run.error && run.status === 0) return { run };
+    // One that hangs is left half open; the next one needs the session.
+    if (run.error) closeFor(folder);
+    why.push(`${BROWSER_NAMES[name]}: ${run.error ? (run.error.code === "ETIMEDOUT" ? `it did not open in ${OPEN_CAP_MS / 1000} seconds` : run.error.message) : (outputOf(run) || `it stopped with ${run.status}`)}`);
+  }
+  if (!installedBrowsers().length) why.push("Google Chrome and Microsoft Edge are not installed");
+  return { problem: `No browser would start. ${why.map((text) => text.replace(/\s+/gu, " ").replace(/\.$/u, "")).join(". ")}. The check-plugin skill says what this computer blocks.` };
 }
 
 function isOpen(folder) {
@@ -339,7 +364,7 @@ export function removeStaleProofFolders(tmp = os.tmpdir(), now = Date.now(), clo
     try {
       const stat = fs.lstatSync(full);
       if (!stat.isDirectory() || !ownedByMe(stat)) continue;
-      const touched = Math.max(stat.mtimeMs, ...["profile", "browser.json"].map((part) => {
+      const touched = Math.max(stat.mtimeMs, ...["profile", "profile-chrome", "profile-msedge", "browser.json"].map((part) => {
         try { return fs.statSync(path.join(full, part)).mtimeMs; } catch { return 0; }
       }));
       if (now - touched < STALE_MS) continue;
@@ -351,7 +376,7 @@ export function removeStaleProofFolders(tmp = os.tmpdir(), now = Date.now(), clo
 }
 
 function closeFor(folder) {
-  cli(folder, ["close"], { capture: true });
+  cli(folder, ["close"], { capture: true, timeout: OPEN_CAP_MS });
 }
 
 /** Makes this folder's private folder (0700, this user's own) and answers it with what it records. */
@@ -437,9 +462,8 @@ async function openPage(folder, raw, { fakeMedia = false } = {}) {
   try { url = new URL(raw); } catch { fail(`not a URL: ${raw}`); }
   if (url.protocol !== "https:") fail(`open-page takes the tenant's https address of a builder or preview page, not ${raw}`);
   const host = url.host;
-  const pluginScripts = path.resolve(import.meta.dirname, "../../../scripts");
-  const { fetchUserContext } = await import(path.join(pluginScripts, "platform/user-context.mjs"));
-  const { readCookie, readExtraCookies } = await import(path.join(pluginScripts, "platform/auth.mjs"));
+  const { fetchUserContext } = await import("../../../scripts/platform/user-context.mjs");
+  const { readCookie, readExtraCookies } = await import("../../../scripts/platform/auth.mjs");
   const signedOut = (why) => `${why} Ask the person to sign in again — the router runs the login step of /ua:setup without --check — then run open-page again. Until then, mark the visual proof UNVERIFIED — UnifyApps Headless's saved sign-in for ${host} has run out.`;
   const cookie = readCookie(host);
   // A builder or preview URL is the tenant's own and always needs the saved sign-in.
@@ -467,9 +491,8 @@ async function openPage(folder, raw, { fakeMedia = false } = {}) {
   if (open && fakeMedia && !saved.fakeMedia) { closeFor(folder); open = false; }
   if (!open) {
     try { setFakeMedia(folder, fakeMedia); } catch (error) { fail(`refused: ${error.message}`); }
-    installBrowser(folder);
-    const run = cli(folder, ["open", "--browser=chromium", `--profile=${path.join(own, "profile")}`], { capture: true });
-    if (run.error || run.status !== 0) fail(`The browser would not start: ${run.error?.message ?? outputOf(run)}. Mark the visual proof UNVERIFIED — no browser to open ${raw} in.`, 3);
+    const { problem } = openBrowser(folder, own, []);
+    if (problem) fail(`${problem} Mark the visual proof UNVERIFIED — no browser to open ${raw} in.`, 3);
     fresh = true;
   }
   fs.writeFileSync(path.join(own, "browser.json"), JSON.stringify({
@@ -712,8 +735,11 @@ function fitPage(folder) {
 
 async function main() {
   if (process.argv[2] === "--install") {
-    installBrowser(os.tmpdir(), { progress: true });
-    process.stdout.write("Chrome for Testing is installed.\n");
+    const problem = installBrowser(os.tmpdir(), { progress: true });
+    if (!problem) { process.stdout.write("Chrome for Testing is installed.\n"); return; }
+    const [instead] = installedBrowsers();
+    if (!instead) fail(`Chrome for Testing: ${problem}. Google Chrome and Microsoft Edge are not installed.`, 3);
+    process.stdout.write(`Chrome for Testing: ${problem}. UnifyApps Headless uses the ${BROWSER_NAMES[instead]} on this computer instead.\n`);
     return;
   }
   const [folderArg, ...args] = process.argv.slice(2);
@@ -769,18 +795,24 @@ async function main() {
     return pageShot(folder, args[1], inputs, { noReload });
   }
 
-  const extra = [];
-  if (command === "open") {
-    if (!args.some((arg) => BROWSER_FLAG.test(arg))) {
+  let run;
+  if (command === "open" && !args.some((arg) => BROWSER_FLAG.test(arg) || PROFILE_FLAG.test(arg))) {
+    const { run: opened, problem } = openBrowser(folder, folder, args.slice(1));
+    if (problem) fail(problem, 3);
+    process.stdout.write(opened.stdout);
+    run = opened;
+  } else {
+    const extra = [];
+    if (command === "open" && !args.some((arg) => BROWSER_FLAG.test(arg))) {
       installBrowser(folder);
-      extra.push("--browser=chromium");
+      extra.push(`--browser=${browserNow()}`);
     }
-    if (!args.some((arg) => PROFILE_FLAG.test(arg))) extra.push(`--profile=${path.join(folder, "profile")}`);
+    if (command === "open" && !args.some((arg) => PROFILE_FLAG.test(arg))) extra.push(`--profile=${path.join(folder, "profile")}`);
+    run = cli(folder, [...args, ...extra]);
   }
-  const run = cli(folder, [...args, ...extra]);
   if (run.error) fail(`could not start playwright-cli: ${run.error.message}`, 1);
   if (command === "close" && signedIn) fs.rmSync(proofFolderFor(folder), { recursive: true, force: true });
   process.exit(run.status ?? 1);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

@@ -9,24 +9,21 @@
 // launch in isolated mode. So each server gets its own on-disk profile, named after
 // this process's PID; this process stays the server's parent for its whole life.
 //
-// The browser is Playwright's Chrome for Testing (`--browser chromium`), never the
-// person's own Chrome app. macOS treats every running copy of one app as that app: a
-// link clicked in Slack, and a Dock click on Chrome, go to a running copy, so a copy
-// of their Chrome that we start can take their links while their own is closed. It is
-// installed by `node skills/app-verify/scripts/browser.mjs --install`, which the
-// app-test-author skill runs before its first browser call: this server has no install
-// tool. @playwright/mcp@0.0.82 and the wrapper's @playwright/cli@0.1.21 run the same
-// playwright-core (1.64.0-alpha-1789764292000), so they open one installed browser;
-// move the two versions together.
+// The server is the copy of Playwright that ships in tools/playwright, so it needs no
+// npm, which many companies block. Its browser is the one platform/browsers.mjs names:
+// Playwright's Chrome for Testing when it is on disk, else the Chrome or Edge on this
+// computer. `node skills/app-verify/scripts/browser.mjs --install`, which the
+// app-test-author skill runs before its first browser call, downloads the first: this
+// server has no install tool.
 import './lib/runtime-path.mjs'; // first: UnifyApps Headless's own runtimes on PATH, for the programs this starts
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { npmShellEnv } from './lib/node-launch.mjs';
+import { browserNow } from './platform/browsers.mjs';
 
-export const PLAYWRIGHT_MCP = '@playwright/mcp@0.0.82';
+const SERVER = path.resolve(import.meta.dirname, '../tools/playwright/mcp.cjs');
 const IDLE_MINUTES = 10;
 
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
@@ -74,17 +71,6 @@ export function cleanStaleProfiles(base) {
   }
 }
 
-/** npm's own npx script beside the Node that runs this, so no `npx.cmd` and no shell is needed. */
-export function npxCommand(execPath = process.execPath, platform = process.platform) {
-  const dir = path.dirname(execPath);
-  const script = platform === 'win32'
-    ? path.join(dir, 'node_modules', 'npm', 'bin', 'npx-cli.js')
-    : path.join(dir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npx-cli.js');
-  if (fs.existsSync(script)) return { file: execPath, args: [script] };
-  // Not a standard Node layout (a distro package, Volta, …): npx from PATH.
-  return platform === 'win32' ? { file: 'npx.cmd', args: [], shell: true } : { file: 'npx', args: [] };
-}
-
 function main() {
   // The server closes its own browser after this long without a tool call; the next
   // call reopens it on the same profile. An env var, not `--idle-timeout`, because an
@@ -95,17 +81,13 @@ function main() {
   fs.mkdirSync(base, { recursive: true });
   cleanStaleProfiles(base);
 
-  const npx = npxCommand();
-  const args = [...npx.args, '--yes', PLAYWRIGHT_MCP, '--user-data-dir', path.join(base, String(process.pid)), '--browser', 'chromium', ...process.argv.slice(2)];
-  // With a shell (Windows' npx.cmd only), every argument is quoted for cmd.exe.
-  const quoted = npx.shell ? args.map((arg) => `"${arg.replace(/"/gu, '""')}"`) : args;
-  // npm runs the package's command through a shell: zsh on macOS, where /bin/sh is bash (npmShellEnv).
-  const child = spawn(npx.file, quoted, { stdio: 'inherit', shell: npx.shell ?? false, windowsHide: true, env: npmShellEnv() });
+  const args = [SERVER, '--user-data-dir', path.join(base, String(process.pid)), '--browser', browserNow(), ...process.argv.slice(2)];
+  const child = spawn(process.execPath, args, { stdio: 'inherit', windowsHide: true });
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) {
     process.on(signal, () => { try { child.kill(signal); } catch { /* already gone */ } });
   }
-  child.on('error', (error) => { process.stderr.write(`Could not start ${PLAYWRIGHT_MCP}: ${error.message}\n`); process.exit(1); });
+  child.on('error', (error) => { process.stderr.write(`Could not start the Playwright server: ${error.message}\n`); process.exit(1); });
   child.on('exit', (code, signal) => { process.exit(code ?? (signal ? 1 : 0)); });
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

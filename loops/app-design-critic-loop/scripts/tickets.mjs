@@ -270,4 +270,4 @@ function main(argv) {
   process.stdout.write(`${JSON.stringify({ wrote: written, proposed })}\n`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

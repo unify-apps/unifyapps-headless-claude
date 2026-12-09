@@ -4,6 +4,13 @@ What changed in each release of UnifyApps Headless for Claude Code.
 
 ## Unreleased
 
+- A browser needs no npm. Playwright ships with the plugin, so page checks and
+  browser tests work where a company blocks the npm registry. When Chrome for
+  Testing cannot be downloaded, the Chrome or Edge on the computer is used.
+- The safety guard works when the plugin's folder is reached through a link, as it
+  is when the home folder is one, and it covers PowerShell on Windows.
+- `check-plugin` opens a browser for real, and its proxy advice no longer breaks
+  signing in.
 - `/ua:check-plugin`: checks that UnifyApps Headless works on this computer and
   finds why it does not. It tests Node, the plugin's files, every MCP server's
   start, the guard, the app's policy, the network, the sign-in, the tenant's

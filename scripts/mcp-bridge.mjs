@@ -1718,4 +1718,4 @@ export function main(target = process.argv[2]) {
   });
   process.stdin.on('end', () => { if (buffer.trim()) handle(buffer.trim()); closed = true; settle(); });
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) main();

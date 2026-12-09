@@ -40,6 +40,7 @@ const CASES = [
   ['the app never started a server', 'app', 'APP_NEVER_STARTED', {}],
   ['the app started one and said nothing', 'app', 'APP_DID_NOT_CONNECT', { before: record({}) }],
   ['a server failed in the app', 'app', 'SERVER_PROBLEM', { before: record({ connectedAt: 'x', problem: { step: 'list tools', message: 'no' } }) }],
+  ['the app\'s old Node met a certificate it does not trust', 'app', 'CERTIFICATE_IN_APP', { before: record({ node: 'v22.8.0', connectedAt: 'x', problem: { step: 'list tools', message: 'x answered with a certificate Node does not trust (SELF_SIGNED_CERT_IN_CHAIN).' } }) }],
   ['the app is connected', 'app', null, { before: record({ connectedAt: 'x' }) }],
   ['not set up', 'tenant', 'NOT_SET_UP', { args: [] }],
   ['company certificate', 'network', 'CERTIFICATE', { network: { tenant: 'SELF_SIGNED_CERT_IN_CHAIN' } }],
@@ -77,7 +78,7 @@ try {
       plugin(copy);
       check = path.join(copy, 'skills/check-plugin/scripts/check-plugin.mjs');
     }
-    const all = { ...process.env, NODE_OPTIONS: '', UA_HOME: home, TMPDIR: temp, TEMP: temp, TMP: temp, UA_COOKIE_STORE: 'file', UA_NO_UPDATE_CHECK: '1', UA_TEST_NETWORK: JSON.stringify(network) };
+    const all = { ...process.env, NODE_OPTIONS: '', UA_HOME: home, TMPDIR: temp, TEMP: temp, TMP: temp, UA_COOKIE_STORE: 'file', UA_NO_UPDATE_CHECK: '1', UA_CHECK_NO_BROWSER: '1', UA_TEST_NETWORK: JSON.stringify(network) };
     for (const key of ['HTTPS_PROXY', 'https_proxy', 'NODE_USE_ENV_PROXY', 'CLAUDE_CODE_SESSION_ID']) delete all[key];
     if ('Path' in env) for (const key of Object.keys(all)) if (key.toLowerCase() === 'path') delete all[key];
     for (const [key, value] of Object.entries(env)) if (value !== undefined) all[key] = value;

@@ -46,6 +46,7 @@
  * It refuses a palette whose text would be hard to read, and prints every
  * contrast number it checked, so no number in a report is a guess.
  */
+import { pathToFileURL } from 'node:url';
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkSeeds, lookBlock, themeArgs, withLook, withoutLook } from '../../../scripts/lib/app-look.mjs';
@@ -168,6 +169,6 @@ function main() {
   throw new Error(`Usage:\n  ${USAGE.join('\n  ')}`);
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   try { main(); } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

@@ -37,6 +37,8 @@ const PROTECTED = new Set([
 // on the real `.claude`; compare lowercased so the check can't be cased around.
 const PROTECTED_LOWER = new Set([...PROTECTED].map((name) => name.toLowerCase()));
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+// Windows has a PowerShell tool beside, or instead of, Bash.
+const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
 const WRITE_DENY = 'UnifyApps Headless builder agents may write only inside the working folder or the system temp folder, and never to .claude, .git, CLAUDE.md, package.json, shell startup files or other files that run code later.';
 
 // The file may not exist yet, so resolve its nearest existing folder. That
@@ -122,7 +124,7 @@ const BASH_RULES = [
   [{ test: namesTestSignIn }, SIGN_IN_DENY],
   [{ test: probesPrivateFolder }, SIGN_IN_DENY],
   // A job that outlives the run, or root.
-  [commandIs('crontab|launchctl|sudo'), 'UnifyApps Headless builder agents may not schedule jobs or run as root.'],
+  [commandIs('crontab|launchctl|sudo|[Ss]chtasks(?:\\.exe)?|[Rr]unas(?:\\.exe)?|[Rr]egister-[Ss]cheduled[Tt]ask'), 'UnifyApps Headless builder agents may not schedule jobs or run as root.'],
   // The tenant tools are reached through the UnifyApps Headless bridge, which asks the
   // person before a delete. A script that sends to the tenant itself skips it.
   [/\b(?:tenant-fetch|tenant-mcp|solution-mcp|platform-call|ua-tenant|mcp-bridge|tool-calls)(?:\.mjs)?\b|\/llm-tools\/mcp\b/u, 'UnifyApps Headless builder agents reach the tenant only through their MCP tools, never by a script that sends to it.'],
@@ -135,6 +137,8 @@ function plantsCode(command) {
     const targets = [...step.matchAll(/>>?\s*(\S+)/gu)].map((m) => m[1]);
     const words = step.trim().split(/\s+/u);
     if (/^(\S*\/)?(tee|cp|mv|ln|install)$/u.test(words[0]) || (words[0] === 'sed' && words.some((w) => w.startsWith('-i')))) targets.push(words.at(-1));
+    // PowerShell names its target anywhere in the step, often after -Path.
+    if (/^(?:set-content|add-content|out-file|copy-item|move-item|new-item|tee-object)$/iu.test(words[0])) targets.push(...words.slice(1));
     const hit = (target) => target.replace(/["']/gu, '').split('/').some((part) => PROTECTED_LOWER.has(part.toLowerCase()));
     if (targets.some(hit)) return true;
   }
@@ -323,7 +327,7 @@ export function approvalsDenyReason(input) {
     const match = canonicalAgent(input?.agent_type).startsWith('ua:') ? gateMatch(writtenText(args)) : null;
     return match ? gateDeny('the text written', match) : null;
   }
-  if (input?.tool_name !== 'Bash') return null;
+  if (!SHELL_TOOLS.has(input?.tool_name)) return null;
   const match = gateMatch(String(args.command ?? ''));
   return match ? gateDeny('the command', match) : null;
 }
@@ -336,9 +340,11 @@ export function denyReason(input) {
   if (!agent.startsWith('ua:')) return null;
   if (FILE_TOOLS.has(input?.tool_name)) return writeDenyReason(input);
   if (READ_TOOLS.has(input?.tool_name)) return readDenyReason(input);
-  if (input?.tool_name !== 'Bash') return null;
+  if (!SHELL_TOOLS.has(input?.tool_name)) return null;
   const command = String(input?.tool_input?.command ?? '');
-  return BASH_RULES.find(([rule]) => rule.test(command))?.[1] ?? null;
+  // Windows paths are written with a backslash, and every rule here with `/`.
+  const forms = input.tool_name === 'PowerShell' || process.platform === 'win32' ? [command, command.replaceAll('\\', '/')] : [command];
+  return BASH_RULES.find(([rule]) => forms.some((form) => rule.test(form)))?.[1] ?? null;
 }
 
 async function main() {
@@ -368,4 +374,4 @@ async function main() {
   }
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

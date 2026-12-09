@@ -28,8 +28,7 @@ heal, update or reconcile UI test cases for an app.
 
 ## Requirements
 
-- The `playwright` MCP server the plugin declares (`npx @playwright/mcp`,
-  started through `${CLAUDE_PLUGIN_ROOT}/scripts/playwright-mcp.mjs`); its
+- The `playwright` MCP server the plugin declares (started through `${CLAUDE_PLUGIN_ROOT}/scripts/playwright-mcp.mjs`); its
   `browser_*` tools are the main session's only way to touch the app under
   test. Every session gets its own browser profile, so parallel sessions never
   share or wait on one browser, and every new session starts signed out of the
@@ -44,8 +43,7 @@ heal, update or reconcile UI test cases for an app.
   machine). A `browser_*` call that says the browser is not installed means
   this step was missed: run it, then call again.
 - `node "${CLAUDE_PLUGIN_ROOT}/skills/app-verify/scripts/browser.mjs"`
-  for each helper's own browser: it runs `playwright-cli` (`npx
-  @playwright/cli`) in a folder of the helper's own, with an on-disk profile
+  for each helper's own browser: it runs `playwright-cli` in a folder of the helper's own, with an on-disk profile
   there.
 - `node "${CLAUDE_PLUGIN_ROOT}/skills/app-test-author/scripts/private-folder.mjs"`
   makes and removes the run's private folder in the system temp folder,
