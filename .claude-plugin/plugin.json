@@ -1,6 +1,6 @@
 {
   "name": "ua",
-  "version": "0.0.13",
+  "version": "0.0.14",
   "description": "Build UnifyApps solutions from chat: apps, pages, objects, automations and AI agents, each one read back from the platform before it is called done.",
   "author": {
     "name": "UnifyApps Frontend"
