@@ -40,6 +40,7 @@ const CASES = [
   ['the app never started a server', 'app', 'APP_NEVER_STARTED', {}],
   ['the app started one and said nothing', 'app', 'APP_DID_NOT_CONNECT', { before: record({}) }],
   ['a server failed in the app', 'app', 'SERVER_PROBLEM', { before: record({ connectedAt: 'x', problem: { step: 'list tools', message: 'no' } }) }],
+  ['the app\'s old Node met a certificate it does not trust', 'app', 'CERTIFICATE_IN_APP', { before: record({ node: 'v22.8.0', connectedAt: 'x', problem: { step: 'list tools', message: 'x answered with a certificate Node does not trust (SELF_SIGNED_CERT_IN_CHAIN).' } }) }],
   ['the app is connected', 'app', null, { before: record({ connectedAt: 'x' }) }],
   ['not set up', 'tenant', 'NOT_SET_UP', { args: [] }],
   ['company certificate', 'network', 'CERTIFICATE', { network: { tenant: 'SELF_SIGNED_CERT_IN_CHAIN' } }],

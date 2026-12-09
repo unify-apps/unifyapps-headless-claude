@@ -92,7 +92,7 @@ async function networkStep() {
     return works(`${host} answered HTTP ${response.status}.`);
   } catch (error) {
     const said = certificateError(error, host, trust);
-    if (said !== error) return fails('CERTIFICATE', `Node does not trust the certificate it got for ${host} (${error.cause.code}). A company network that reads HTTPS puts in its own.`, trust === 'added' ? 'IT' : 'you', trust === 'added' ? "Add the company's root certificate to this computer." : 'Install Node 22.19 or later, then quit the app fully and open it again.');
+    if (said !== error) return fails('CERTIFICATE', `Node does not trust the certificate it got for ${host} (${error.cause.code}). Either the company network puts in its own, or the tenant has one this computer was not told about.`, trust === 'added' ? 'IT' : 'you', trust === 'added' ? "Add the company's root certificate to this computer." : 'Install Node 22.19 or later, then quit the app fully and open it again.');
     const code = error?.cause?.code ?? error?.cause?.errors?.[0]?.code ?? error?.name ?? 'unknown';
     const windows = windowsReach(host);
     const proxy = windows?.proxy ?? process.env.HTTPS_PROXY ?? process.env.https_proxy ?? null;
@@ -189,6 +189,13 @@ const STEPS = [
     const silent = records.filter((record) => !record.connectedAt);
     const problem = records.find((record) => record.problem);
     const last = `${records.length} servers, last ${records[0].startedAt} by ${records[0].app} with Node ${records[0].node}, version ${records[0].version}, proxy variables it was given: ${records[0].proxyVariables?.join(' ') || 'none'}.`;
+    // The agent's shell may have been given a certificate that the app's servers were not, so the network step can work while they fail.
+    if (/certificate/iu.test(problem?.problem.message ?? '')) {
+      const [major, minor] = String(problem.node).replace(/^v/u, '').split('.').map(Number);
+      const old = major < 22 || (major === 22 && minor < 19) || (major === 24 && minor < 6);
+      return fails('CERTIFICATE_IN_APP', `The app started the servers with Node ${problem.node}, which does not trust the tenant's certificate, so they list no tools. A certificate given only to the agent's own commands does not reach them.`, old ? 'you' : 'IT',
+        old ? "Install Node 22.19 or later, which uses the computer's own certificates. Then quit the app fully, open it again and start a new chat." : "Add the tenant's or the company's root certificate to this computer. Then quit the app fully, open it again and start a new chat.");
+    }
     if (problem) return fails('SERVER_PROBLEM', `${last} ${problem.server} failed at "${problem.problem.step}": ${problem.problem.code ?? ''} ${problem.problem.message}`, 'you', 'Fix the first step that fails in this report. If nothing else fails, quit the app fully, open it again, and send UnifyApps this report if it stays.');
     if (silent.length) return fails('APP_DID_NOT_CONNECT', `${last} The app started ${silent.map((record) => record.server).join(', ')} and never said hello.`, 'UnifyApps', 'Quit the app fully and open it again. If it stays, send UnifyApps this report.');
     return works(last);
@@ -287,7 +294,9 @@ const rows = [], results = new Map();
 function save(complete) {
   const count = { works: 0, fails: 0, 'not checked': 0 };
   for (const row of rows) count[row.result]++;
-  const next = rows.filter((row) => row.result === 'fails').map(({ result, ...row }, i) => ({ order: i + 1, ...row }));
+  // A certificate explains most of what else fails, so it is fixed first.
+  const failed = rows.filter((row) => row.result === 'fails');
+  const next = [...failed.filter((row) => /^CERTIFICATE/u.test(row.code)), ...failed.filter((row) => !/^CERTIFICATE/u.test(row.code))].map(({ result, ...row }, i) => ({ order: i + 1, ...row }));
   const report = hideAll({ format: 1, plugin: version, checkedAt: new Date().toISOString(), complete, count, next, rows, system }, hide);
   return { ...report, report: saveReport(report, [process.env.UA_HOME || path.join(os.homedir(), '.unifyapps-solutions'), os.tmpdir()]) };
 }
