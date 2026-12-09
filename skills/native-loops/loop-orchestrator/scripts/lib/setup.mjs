@@ -77,7 +77,6 @@ export function planWebSetup(doctor) {
   const manual = [];
   const broken = (tool) => tools[tool] && tools[tool].ok === false;
   if (broken('node')) manual.push({ id: 'node', step: tools.node.fixCommand, why: tools.node.detail });
-  if (broken('npx')) manual.push({ id: 'npx', step: tools.npx.fixCommand, why: tools.npx.detail });
   if (broken('browser')) {
     actions.push({ id: 'browser', consent: "Install Playwright's Chrome for Testing for UnifyApps Headless's browsers (about 100 MB, once per machine; never your own Chrome)?", cmd: BROWSER_INSTALL.cmd, args: BROWSER_INSTALL.args, kind: 'npm' });
   }

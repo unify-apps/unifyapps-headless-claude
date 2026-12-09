@@ -296,7 +296,7 @@ export function render() {
   return out.join('\n');
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(fs.realpathSync(process.argv[1])).href) {
   const text = render();
   if (process.argv.includes('--write')) fs.writeFileSync(path.join(import.meta.dirname, '..', 'references', 'rubric.md'), text);
   else process.stdout.write(text);

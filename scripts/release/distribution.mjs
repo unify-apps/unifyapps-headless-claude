@@ -5,7 +5,7 @@ import { setCatalogueSource } from './versions.mjs';
 // Only product files belong in a release. Never copy a working tree wholesale.
 const entries = [
   '.claude-plugin', '.mcp.json', 'agents',
-  'hooks', 'skills', 'loops', 'scripts',
+  'hooks', 'skills', 'loops', 'scripts', 'tools/playwright',
   'README.md', 'LICENSE', 'getting_started.md', 'CHANGELOG.md', 'SECURITY.md', 'package.json', 'setup.sh', 'install.sh', 'install.ps1',
 ];
 const excluded = new Set(['.git', '.claude', '.agents', '.unify', '.nebula', 'UnifyApps Headless', 'node_modules', '.DS_Store', 'dist']);

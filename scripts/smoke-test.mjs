@@ -151,10 +151,6 @@ try {
   const privateNode = path.join(RUNTIME_HOME, 'node', 'bin', 'node');
   if (nodeCommand(privateNode) !== privateNode || nodeCommand('/usr/local/bin/node') !== 'node') problems.push('nodeCommand does not pin the private Node only');
   if (!runtimePath('/usr/bin').startsWith(path.join(RUNTIME_HOME, 'node'))) problems.push('runtimePath does not put the private Node first');
-  const { npmShellEnv } = await import(new URL('./lib/node-launch.mjs', import.meta.url));
-  if (npmShellEnv({}, 'darwin', () => true).npm_config_script_shell !== '/bin/zsh') problems.push('npx on macOS would run its package through /bin/sh, which is bash');
-  if (npmShellEnv({ npm_config_script_shell: '/bin/dash' }, 'darwin', () => true).npm_config_script_shell !== '/bin/dash') problems.push('npmShellEnv replaced a shell the person chose');
-  if ('npm_config_script_shell' in npmShellEnv({}, 'linux', () => true)) problems.push('npmShellEnv changed npm on Linux');
   for (const file of LAUNCH_FILES) {
     fs.mkdirSync(path.dirname(path.join(probe, file)), { recursive: true });
     fs.copyFileSync(path.join(root, file), path.join(probe, file));

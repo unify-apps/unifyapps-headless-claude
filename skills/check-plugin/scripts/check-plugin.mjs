@@ -100,7 +100,7 @@ async function networkStep() {
       const found = `Node cannot reach ${host} (${code})${windows?.reached ? ', but Windows can' : ''}.`;
       if (process.env.NODE_USE_ENV_PROXY === '1') return fails('PROXY_REFUSED', `${found} Node is set to use the proxy.`, 'IT', `Check the proxy address in HTTPS_PROXY, and that the proxy lets Node reach https://${host}.`);
       return fails('PROXY', `${found} This computer goes out through a proxy, which Node does not use by default.`, 'IT',
-        `Set two user environment variables, HTTPS_PROXY to the company proxy address and NODE_USE_ENV_PROXY to 1 (Node 22.21 or later), then quit the app fully and open it again. Or allow Node to reach https://${host} directly.`);
+        `Set three user environment variables: HTTPS_PROXY to the company proxy address, NODE_USE_ENV_PROXY to 1 (Node 22.21 or later), and NO_PROXY to localhost,127.0.0.1 (without it signing in breaks). Then quit the app fully and open it again. Or allow Node to reach https://${host} directly.`);
     }
     let resolved = true;
     try { await dns.lookup(host); } catch { resolved = false; }
@@ -192,6 +192,25 @@ const STEPS = [
     if (problem) return fails('SERVER_PROBLEM', `${last} ${problem.server} failed at "${problem.problem.step}": ${problem.problem.code ?? ''} ${problem.problem.message}`, 'you', 'Fix the first step that fails in this report. If nothing else fails, quit the app fully, open it again, and send UnifyApps this report if it stays.');
     if (silent.length) return fails('APP_DID_NOT_CONNECT', `${last} The app started ${silent.map((record) => record.server).join(', ')} and never said hello.`, 'UnifyApps', 'Quit the app fully and open it again. If it stays, send UnifyApps this report.');
     return works(last);
+  } },
+  { id: 'browser', title: 'A browser to use', async run() {
+    if (process.env.UA_CHECK_NO_BROWSER === '1') return skip('Left out of this run.');
+    const { BROWSER_NAMES, chromeForTestingReady, installedBrowsers } = await plugin('platform/browsers.mjs');
+    const here = [...(chromeForTestingReady() ? ['chromium'] : []), ...installedBrowsers()], why = [];
+    for (const name of here) {
+      const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'check-browser-'));
+      const browser = (...browserArgs) => spawnSync(process.execPath, [path.join(ROOT, 'skills/app-verify/scripts/browser.mjs'), folder, ...browserArgs], { encoding: 'utf8', timeout: 45_000, windowsHide: true });
+      try {
+        const opened = browser('open', `--browser=${name}`);
+        if (opened.status === 0 && /\b42\b/u.test(browser('eval', '() => 6 * 7').stdout ?? '')) return works(`${BROWSER_NAMES[name]} opened hidden, and read a page.`);
+        why.push(`${BROWSER_NAMES[name]}: ${String(opened.stderr || opened.stdout || opened.error?.code || 'no answer').trim().split('\n').at(-1).slice(0, 300)}`);
+      } finally {
+        browser('close');
+        try { fs.rmSync(folder, { recursive: true, force: true, maxRetries: 3 }); } catch { /* the browser may hold it a moment longer */ }
+      }
+    }
+    if (!here.length) return fails('NO_BROWSER', 'Chrome and Edge are not installed. Page checks and browser tests need one.', 'you', 'Install Google Chrome or Microsoft Edge.');
+    return fails('BROWSER_BLOCKED', `No browser here can be opened by a program. ${why.join('. ')}`, 'IT', 'Allow Chrome or Edge to be opened with remote debugging (the policy RemoteDebuggingAllowed). Page checks and browser tests need it.');
   } },
   { id: 'tenant', title: 'Tenant chosen', needs: ['home'], async run() {
     const { normalizeTenant } = await plugin('lib/contracts.mjs');

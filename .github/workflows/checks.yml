@@ -24,6 +24,8 @@ jobs:
       - run: npm test
       # Breaks one part at a time and expects the check-plugin skill to name it.
       - run: node scripts/release/check-plugin-test.mjs
+      # A browser opens with npm and Playwright's download blocked.
+      - run: node scripts/release/browser-test.mjs
 
   windows:
     name: windows install
@@ -53,6 +55,8 @@ jobs:
         with:
           node-version: 22
       - run: node scripts/release/check-plugin-test.mjs
+      # A browser opens with npm and Playwright's download blocked.
+      - run: node scripts/release/browser-test.mjs
       # The check a person runs when nothing connects, in both PowerShells, with
       # and without Node. It must name the step that fails.
       - name: check-plugin.ps1
@@ -89,6 +93,17 @@ jobs:
             if ($out -notmatch 'NODE_MISSING') { throw "missing Node was not named: $out" }
           }
           exit 0
+
+  playwright-copy:
+    name: official playwright
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # npm checks the download against the lock file's fingerprint, and this compares our copy with it.
+      - run: node scripts/release/copy-playwright.mjs --check
 
   manifest:
     name: plugin manifest

@@ -77,7 +77,7 @@ try {
       plugin(copy);
       check = path.join(copy, 'skills/check-plugin/scripts/check-plugin.mjs');
     }
-    const all = { ...process.env, NODE_OPTIONS: '', UA_HOME: home, TMPDIR: temp, TEMP: temp, TMP: temp, UA_COOKIE_STORE: 'file', UA_NO_UPDATE_CHECK: '1', UA_TEST_NETWORK: JSON.stringify(network) };
+    const all = { ...process.env, NODE_OPTIONS: '', UA_HOME: home, TMPDIR: temp, TEMP: temp, TMP: temp, UA_COOKIE_STORE: 'file', UA_NO_UPDATE_CHECK: '1', UA_CHECK_NO_BROWSER: '1', UA_TEST_NETWORK: JSON.stringify(network) };
     for (const key of ['HTTPS_PROXY', 'https_proxy', 'NODE_USE_ENV_PROXY', 'CLAUDE_CODE_SESSION_ID']) delete all[key];
     if ('Path' in env) for (const key of Object.keys(all)) if (key.toLowerCase() === 'path') delete all[key];
     for (const [key, value] of Object.entries(env)) if (value !== undefined) all[key] = value;

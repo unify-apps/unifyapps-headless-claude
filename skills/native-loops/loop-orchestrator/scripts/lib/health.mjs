@@ -12,7 +12,7 @@
 //
 // A WEB app's loops drive browsers, not simulators: their check is its own, kept in its own
 // file (health-web.json), so a WEB check never reuses or overwrites a MOBILE row:
-//   web    node, npx, Playwright's Chrome for Testing, the agent limit                       24 h
+//   web    node, a browser, the agent limit                       24 h
 //   live   browsers this laptop runs at once (free memory)                                   never cached
 // The platform: --platform web|mobile, else app.type of <solution>/.nebula/loops/profile.json,
 // else MOBILE (platformFor()).
@@ -26,7 +26,7 @@ import {
 } from './probes.mjs';
 import { usage } from './output.mjs';
 import { PLATFORMS } from './platform.mjs';
-import { probeAgents, probeBrowser, probeBrowsers, probeNpx } from './web-probes.mjs';
+import { probeAgents, probeBrowser, probeBrowsers } from './web-probes.mjs';
 
 export const CACHE_VERSION = 1;
 export const TTL_MS = { toolchain: 24 * 3600_000, preview: 6 * 3600_000, pool: 2 * 60_000 };
@@ -175,7 +175,7 @@ export function quickLine({ tools, problems }) {
 
 export const webStamp = () => ({ pluginVersion: pluginVersion() });
 
-/** The WEB check: node, npx and Chrome for Testing (cached 24 h), the browsers free memory allows (live). */
+/** The WEB check: node and a browser (cached 24 h), the browsers free memory allows (live). */
 export async function checkWebHealth({ home, fresh = false } = {}) {
   const config = readLoopsConfig(home);
   const now = nowMs();
@@ -200,9 +200,9 @@ export async function checkWebHealth({ home, fresh = false } = {}) {
 
 /** The cached WEB rows, each tagged group web. */
 export async function probeWebGroup(config) {
-  const [node, npx] = await Promise.all([probeNode(), probeNpx()]);
+  const node = await probeNode();
   // probeNode names an argent under another node; argent is a MOBILE tool.
-  return [{ ...node, group: 'web', detail: node.detail.replace(/; argent is installed under.*$/u, '') }, npx, probeBrowser(), probeAgents(config)];
+  return [{ ...node, group: 'web', detail: node.detail.replace(/; argent is installed under.*$/u, '') }, probeBrowser(), probeAgents(config)];
 }
 
 /** Problems, the limits and the one line of a WEB check, from its rows. Pure. */
@@ -211,7 +211,6 @@ export function summarizeWeb(rows, { groups = {} } = {}) {
   const problems = [];
   const add = (tool, short, setup = true) => problems.push({ tool, short, setup, detail: tools[tool]?.detail ?? '', fixCommand: tools[tool]?.fixCommand ?? null });
   if (tools.node && !tools.node.ok) add('node', tools.node.present ? 'Node 22+ needed' : 'node missing');
-  if (tools.npx && !tools.npx.ok) add('npx', 'npx missing');
   if (tools.browser && !tools.browser.ok) add('browser', 'Chrome for Testing missing');
   const files = tools['file-table'];
   if (files && files.present === false) add('file-table', `file table ${files.data?.pct ?? '?'}% full`, false);

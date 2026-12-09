@@ -25,3 +25,16 @@ export function chromeCandidates(platform, env) {
     "msedge.exe",
   ];
 }
+
+// Where Playwright looks for a browser it is asked for by name.
+const CHANNELS = {
+  chrome: { darwin: MAC[0], linux: "/opt/google/chrome/chrome", win32: WINDOWS[0] },
+  msedge: { darwin: MAC[2], linux: "/opt/microsoft/msedge/msedge", win32: WINDOWS[1] },
+};
+
+/** The files that may be the installed browser `name` (`chrome` or `msedge`). */
+export function channelPaths(name, platform, env) {
+  const file = CHANNELS[name][platform];
+  if (platform !== "win32") return file ? [file] : [];
+  return WINDOWS_ROOTS.map((root) => env[root]).filter(Boolean).map((root) => `${root.replace(/\\+$/u, "")}\\${file}`);
+}

@@ -6,6 +6,7 @@
  * `solution refresh`, and nothing here opens a browser.
  * Usage: session-sync.mjs <workspace> <sessionId>
  */
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -94,7 +95,7 @@ export async function sessionSync(workspace, sessionId) {
   refresh(session, home);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [workspace, sessionId] = process.argv.slice(2);
   try {
     if (workspace && sessionId) await sessionSync(workspace, sessionId);

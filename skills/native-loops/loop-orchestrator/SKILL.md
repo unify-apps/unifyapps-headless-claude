@@ -92,7 +92,7 @@ gives and stops.
 | Device | a pool simulator (`native-device-pool`, iOS 18) with the UnifyApps Preview app, driven through argent | a browser folder ([web-browser](../../web-loops/web-browser/SKILL.md)): UnifyApps Headless's own browser through app-verify's `browser.mjs`, one folder per test runner at `R/runners/web-<n>/browser/`, signed in by `open-page`; no pool, no reservation |
 | Draft on the device | the Preview app runs the saved draft | the builder preview route shows the saved draft: `https://<host>/p/0/interfaces/<appId>/preview/<path>`, the path from `ua cache paths <appId>` with real values in its params; nothing is published |
 | Widths | the simulator's screen | the design width (1440) and the second width (375), the app frame inside the preview's phone frame: `open.mjs --width 375` picks it in the preview's variant menu, and the window is then 460 px wide |
-| Health | `loops health --platform mobile`: Xcode, the runtime, argent, the pool | `loops health --platform web`: node, npx, Chrome for Testing; `loops setup --platform web --yes --only browser` installs it |
+| Health | `loops health --platform mobile`: Xcode, the runtime, argent, the pool | `loops health --platform web`: node, a browser; `loops setup --platform web --yes --only browser` installs it |
 | Signed in | one simulator signed in by the person, cloned to the pool | every browser signs in through `open-page`; nothing to clone |
 | Capacity | `capacity.pool` simulators | `capacity.browsers`, from free memory |
 | Design | scaled to the phone (`native-design-spec`) | one spec per screen at the width it was drawn, in CSS px (`web-design-spec`); 375 has none, by design: the responsive check covers it |

@@ -177,7 +177,7 @@ function main(argv) {
   throw new Error(usage);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     process.stdout.write(main(process.argv.slice(2)));
   } catch (error) {

@@ -76,7 +76,7 @@ export function prepare(root, options, tags = execFileSync('git', ['tag', '-l', 
   return { version, tag, release };
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [command, ...rest] = process.argv.slice(2);
   if (command !== 'prepare') { console.error('Usage: publish.mjs prepare [--force] [--message "..."] [--previous-min <version>] [--dry-run]'); process.exit(2); }
   try { console.log(JSON.stringify(prepare(ROOT, args(rest)))); }

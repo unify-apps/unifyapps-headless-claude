@@ -215,4 +215,4 @@ export async function main(argv = process.argv.slice(2)) {
   else process.stdout.write((result.text ?? line) + '\n');
   process.exitCode = result.exitCode ?? 0;
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

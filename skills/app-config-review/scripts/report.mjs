@@ -186,6 +186,6 @@ function main() {
   process.stdout.write(`${JSON.stringify({ verdict: report.verdict, counts: report.counts, report: path.join(runDir, 'report.md'), page: path.join(runDir, 'report.html') })}\n`);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try { main(); } catch (error) { process.stderr.write(`${error.message}\n`); process.exitCode = 2; }
 }

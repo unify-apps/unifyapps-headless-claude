@@ -11,11 +11,11 @@ import {
   probeFigma, probeFileTable, probeLegacyLoops, probeLoopsHome, probeUa, probeNode, probePool, probePorts, probePreview,
   probeRosetta, probeRuntime, probeTool, probeXcode,
 } from './probes.mjs';
-import { probeAgents, probeBrowser, probeBrowsers, probeNpx } from './web-probes.mjs';
+import { probeAgents, probeBrowser, probeBrowsers } from './web-probes.mjs';
 
 export const CHECKS = ['node', 'xcode', 'ios-runtime', 'rosetta', 'baguette', 'argent', 'argent-skills', 'argent-server', 'ports',
   'file-table', 'ffmpeg', 'tesseract', 'UnifyApps Headless', 'figma-mcp', 'preview-app', 'sim-pool', 'capacity', 'loops-home', 'legacy-loops'];
-export const WEB_CHECKS = ['node', 'npx', 'browser', 'browsers', 'capacity', 'file-table', 'UnifyApps Headless', 'figma-mcp', 'loops-home', 'legacy-loops'];
+export const WEB_CHECKS = ['node', 'browser', 'browsers', 'capacity', 'file-table', 'UnifyApps Headless', 'figma-mcp', 'loops-home', 'legacy-loops'];
 
 /** The checks of a platform ('MOBILE' or 'WEB'). */
 export const checksFor = (platform = 'MOBILE') => (platform === 'WEB' ? WEB_CHECKS : CHECKS);
@@ -73,7 +73,6 @@ export async function runWebDoctor({ home, only = null } = {}) {
   const config = readLoopsConfig(home);
   const PROBES = {
     node: async () => { const node = await probeNode(); return { ...node, group: 'web', detail: node.detail.replace(/; argent is installed under.*$/u, '') }; },
-    npx: () => probeNpx(),
     browser: () => probeBrowser(),
     browsers: () => probeBrowsers(config),
     capacity: () => probeAgents(config),

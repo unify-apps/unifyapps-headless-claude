@@ -29,7 +29,8 @@ below still applies to what the page calls.
 You drive a browser of your own: Playwright's Chrome for Testing, with its own
 profile, cookies and storage. It is a separate app from the person's Chrome,
 so the links they click in other apps never open in it. The first browser on a
-machine downloads it once, about 100 MB in under a minute. Builders working side by side never share one, so a
+machine downloads it once, about 100 MB in under a minute; when it cannot be
+downloaded, you get the Chrome or Edge on this computer. Builders working side by side never share one, so a
 window size or a preview device you set stays yours, and nobody moves your
 page. You never need to ask anyone to open it.
 

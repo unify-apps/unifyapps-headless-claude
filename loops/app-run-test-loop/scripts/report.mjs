@@ -14,7 +14,7 @@
 //
 // Exit codes: 0 done · 1 a file was unreadable, the run has no executions, or the triage loop ran in fallback mode
 // (its evidence then holds the reds only) · 2 usage.
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync, realpathSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
@@ -240,4 +240,4 @@ export function main(argv = process.argv.slice(2)) {
   process.stdout.write(values.json ? `${JSON.stringify(out)}\n` : `wrote ${report}: ${summary.passed} passed, ${summary.failed} failed, ${summary.skipped} skipped of ${summary.total}${out.copy ? `; copy at ${out.copy}` : ''}\n`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === new URL(import.meta.url).pathname) main();
+if (process.argv[1] && realpathSync(process.argv[1]) === new URL(import.meta.url).pathname) main();
