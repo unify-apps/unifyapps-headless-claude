@@ -254,6 +254,32 @@ try {
   record('a delete waits for the person, and only a yes lets it through', false, error.message);
 }
 
+// 8a. A public upload is gated like a delete: anyone with the link can download
+// the file, so it waits for the person's yes, and the question names the file.
+try {
+  const { destructiveCall } = await import(new URL('./lib/destructive.mjs', import.meta.url));
+  const { createBridge } = await import(new URL('./mcp-bridge.mjs', import.meta.url));
+  const args = { url: 'https://example.uat.unifyapps.com/p/0/interfaces/app/tests', fileName: 'logo.png', mimeType: 'image/png', contentBase64: Buffer.alloc(4096).toString('base64') };
+  const wrong = [];
+  const summary = destructiveCall('upload_public_file', args)?.summary ?? '';
+  if (summary !== 'Make logo.png (4 KB, image/png) public: anyone with the link can download it, without signing in') wrong.push(`summary: ${summary || 'none'}`);
+  const bridge = createBridge('/mcp/app-testing', {
+    context: () => ({ tenant: 'example.uat.unifyapps.com', url: 'https://example.uat.unifyapps.com/llm-tools/mcp',
+      cookie: 'smoke-test', home: '/tmp/nowhere', tenantOnly: false, client: {}, identity: { version: '0.0.0' } }),
+    request: async () => { throw new Error('SENT TO THE TENANT'); },
+    elicit: null,
+    identify: async () => ({ email: 'smoke@example.invalid', id: 0, name: 'smoke' }),
+    verifySignIn: async () => ({ ok: true }),
+  });
+  let text;
+  try { text = JSON.stringify(await bridge({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'upload_public_file', arguments: args } })); }
+  catch (error) { text = `THREW: ${error.message}`; }
+  if (text.startsWith('THREW:') || !text.includes('CONFIRM_REQUIRED')) wrong.push(`no yes: expected a refusal, got ${text.slice(0, 120)}`);
+  record('a public upload waits for the person, and names the file', wrong.length === 0, wrong.join('\n        '));
+} catch (error) {
+  record('a public upload waits for the person, and names the file', false, error.message);
+}
+
 // 8b. A tool call sends the tenant the call and nothing about the person or the
 // machine, and nothing else at all. Every request the process makes is caught:
 // the bridge's own `request` and the global fetch a side channel would use. The
@@ -620,6 +646,27 @@ try {
   let wrong;
   try { wrong = JSON.parse(run.stdout); } catch { wrong = [run.stderr.split('\n').slice(0, 3).join(' ')]; }
   fs.rmSync(home, { recursive: true, force: true });
+  record(name, wrong.length === 0, wrong.map((item) => JSON.stringify(item)).join('\n        '));
+}
+
+// A builder's writes stay away from every file that steers Claude or runs code
+// later: the guide, Claude's settings, a code app's agent rules, and a Makefile.
+{
+  const name = 'a builder cannot write the files that steer Claude later';
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ua-guard-write-'));
+  const cases = [
+    ...['AGENTS.md', 'docs/AGENTS.md', 'CLAUDE.md', '.claude/settings.json', 'entities/app/.agents/rules/style.md',
+      '.github/workflows/ci.yml', 'Makefile', 'app/makefile', 'GNUmakefile']
+      .map((file) => [true, path.join(work, file)]),
+    [false, path.join(work, 'notes.md')],
+  ];
+  const script = `const { denyReason } = await import(${JSON.stringify(pathToFileURL(path.join(root, 'scripts/tool-guard.mjs')).href)});
+    const cases = ${JSON.stringify(cases)};
+    console.log(JSON.stringify(cases.filter(([deny, file]) => Boolean(denyReason({ agent_type: 'ua:fde-agent', tool_name: 'Write', cwd: ${JSON.stringify(work)}, tool_input: { file_path: file, content: 'x' } })) !== deny)));`;
+  const run = spawnSync(process.execPath, ['--input-type=module', '-e', script], { encoding: 'utf8', timeout: 30_000 });
+  let wrong;
+  try { wrong = JSON.parse(run.stdout); } catch { wrong = [run.stderr.split('\n').slice(0, 3).join(' ')]; }
+  fs.rmSync(work, { recursive: true, force: true });
   record(name, wrong.length === 0, wrong.map((item) => JSON.stringify(item)).join('\n        '));
 }
 

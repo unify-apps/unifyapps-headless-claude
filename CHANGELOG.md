@@ -2,6 +2,16 @@
 
 What changed in each release of UnifyApps Headless for Claude Code.
 
+## Unreleased
+
+- A file made public now waits for your yes. Uploading an app icon, a splash
+  image or a test file makes a link anyone can download, so the plugin asks
+  first and names the file, its size and type. A changed file asks again. The
+  icon and splash screen ask once for all their files.
+- Builder agents can no longer write `AGENTS.md`, a code app's own agent rules
+  in `.agents`, or a `Makefile`, which steer Claude or run code in a later
+  session.
+
 ## 0.0.14
 
 - A browser needs no npm. Playwright ships with the plugin, so page checks and
