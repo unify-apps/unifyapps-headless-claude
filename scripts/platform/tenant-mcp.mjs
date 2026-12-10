@@ -15,7 +15,7 @@ const unreachable = (host, message) => new UaError('PLATFORM_UNREACHABLE', messa
  * cookie and JSON or SSE reply reading. Answers the tool's own JSON. A failed call throws AUTH_EXPIRED or
  * PLATFORM_UNREACHABLE. A call the signed-in person's role may not make throws
  * PERMISSION_REQUIRED, with or without `answerRefusals`: the bridge reads llm-tools' refusal for
- * the AGENT_LLM_TOOLS permission before this sees the reply, so no caller retries it as an
+ * the NEBULA_MCP_TOOLS permission before this sees the reply, so no caller retries it as an
  * outage. Any other call the tool refused throws PLATFORM_UNREACHABLE too, unless
  * `answerRefusals` asks for the tool's own answer back, `{ ok: false, … }` with the platform's
  * status, for a caller that tells a missing record or a stale write from an outage.

@@ -355,7 +355,7 @@ export function errorMessage(code, details = {}) {
   if (code === "PERMISSION_REQUIRED") {
     const [host, tool, email] = detail(details, "host", "tool", "email");
     const who = email || "the signed-in person";
-    return `${host} refused ${tool || "the call"}: you don't have access to this tool. UnifyApps Headless's tool calls there need the AGENT_LLM_TOOLS permission on ${who}'s role (VIEW to read, and CREATE, EDIT and DELETE to build, or ALL). UnifyApps Headless cannot tell from this refusal alone whether the role truly lacks it or the tenant just failed to read the role's permissions just then. If the role does not have it, a tenant admin must add it. Either way, if ${who} already holds it, the call can be sent once more after a minute.`;
+    return `${host} refused ${tool || "the call"}: you don't have access to this tool. UnifyApps Headless's tool calls there need the NEBULA_MCP_TOOLS permission ("Nebula" in Settings > Governance > Roles) on ${who}'s role (VIEW to read, and CREATE, EDIT and DELETE to build, or ALL). UnifyApps Headless cannot tell from this refusal alone whether the role truly lacks it or the tenant just failed to read the role's permissions just then. If the role does not have it, a tenant admin must add it. Either way, if ${who} already holds it, the call can be sent once more after a minute.`;
   }
   if (code === "NOT_STARTED") return "Run /ua:setup first.";
   if (code === "NOT_FOUND") return `Not found on ${detail(details, "host")[0]}, or no access.`;

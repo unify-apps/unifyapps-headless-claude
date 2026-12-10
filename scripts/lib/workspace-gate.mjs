@@ -174,19 +174,17 @@ export function workspaceAllows(solutionWorkspaceId, itemWorkspaceId) {
  * With one workspace exactly, an asset in Global is one this solution could
  * never change again, so these are refused up front rather than leaving a half
  * built thing nothing can finish. Each one is a live tool name with no
- * `projectId`, `workspaceId` or `project` input. Children of something that does
- * carry a workspace (a page of an app, an action of a connector, an API of a
- * group) are not here: they inherit their parent's.
+ * `projectId`, `workspaceId` or `project` input, whose llm-tools route also
+ * ignores the session's `x-ua-project-id` (www #35942 left connectors-SDK
+ * creates, API policies and connections out on purpose). An AI agent, an
+ * evaluation dataset, metric or experiment, a context graph and a Test Studio
+ * suite or plan are created in the session's workspace from that header, so
+ * they are not here. Children of something that does carry a workspace (a page
+ * of an app, an action of a connector, an API of a group) are not here either:
+ * they inherit their parent's.
  */
 export const WORKSPACE_UNPLACEABLE_CREATES = Object.freeze([
-  'create_agent',
-  'create_context_graph',
   'create_connection',
-  'create_dataset',
-  'create_experiments',
-  'create_metrics',
-  'create_test_plan',
-  'create_test_suite',
   'save_connector',
   'save_policy',
 ]);

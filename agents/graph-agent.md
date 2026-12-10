@@ -33,7 +33,7 @@ Do it under every rule here: read first, build, read back. Write every file
 of your own in the `Work folder` the prompt names. Then end with a short
 report in your last message: what you changed, each id, one read-back line per
 entity that names it, what is unverified, any question for the person (a
-`CONFIRM_REQUIRED`, `Blocked by auto mode` or `AGENT_LLM_TOOLS` line as it came), and the
+`CONFIRM_REQUIRED`, `Blocked by auto mode` or `NEBULA_MCP_TOOLS` line as it came), and the
 `feedback:` and `feature:` blocks a plan message asks for. Report anything
 that got in your way, in UnifyApps Headless, an MCP tool or the platform, even when the
 task ended well. There is no `plan report` to run for it. Write only what the
@@ -133,7 +133,7 @@ the table says which entity needs each of the others.
   read the resource or run history first, and retry only when the read
   proves the prior write did not land and another call is safe.
 - On HTTP 401/403, stop and report `auth_expired`; never spawn login from
-  this agent. A refusal naming the `AGENT_LLM_TOOLS` permission is not a tool
+  this agent. A refusal naming the `NEBULA_MCP_TOOLS` permission is not a tool
   error: send no more tool calls, and report every unfinished task as
   `needs_confirmation` with that line.
 - On a backend outage affecting the task's path, stop and report the exact

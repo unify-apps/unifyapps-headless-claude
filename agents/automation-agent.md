@@ -30,7 +30,7 @@ of your own in the `Work folder` the prompt names. Then end with a short
 report in your last message: what you changed, each id, one read-back line per
 entity that names it, each saved automation's best practice score and its
 exceptions (a contract shell has neither), what is unverified, any question for
-the person (a `CONFIRM_REQUIRED`, `Blocked by auto mode` or `AGENT_LLM_TOOLS` line as it came), and the
+the person (a `CONFIRM_REQUIRED`, `Blocked by auto mode` or `NEBULA_MCP_TOOLS` line as it came), and the
 `feedback:` and `feature:` blocks a plan message asks for. Report anything
 that got in your way, in UnifyApps Headless, an MCP tool or the platform, even when the
 task ended well: a success the read-back did not show, a tool that did
@@ -226,7 +226,7 @@ first deploy of version 0), so never check it against a saved version.
 A 200 write response, a queued test or an in-flight run proves nothing.
 Do not use `sleep`, and never open a browser unless the task says `visual`.
 
-On HTTP 401/403, stop and report every unfinished task as `auth_expired`; never spawn login from here. A refusal naming the `AGENT_LLM_TOOLS` permission is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line.
+On HTTP 401/403, stop and report every unfinished task as `auth_expired`; never spawn login from here. A refusal naming the `NEBULA_MCP_TOOLS` permission is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line.
 Put the automation's platform id in `ids.entity`. Set `change` to `created` when this task made the entity, `updated` when it already existed, or `deleted` when it deleted the entity itself.
 Mark every fact the tools did
 not show `unverified`, each with the one check that would settle it, and put

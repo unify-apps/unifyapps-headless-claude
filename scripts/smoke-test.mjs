@@ -482,11 +482,41 @@ try {
     }
 
     // A create that cannot name a workspace is refused up front.
-    for (const tool of ['create_agent', 'create_context_graph', 'create_test_suite']) {
+    for (const tool of ['create_connection', 'save_connector', 'save_policy']) {
       if (!gate.landsOutsideWorkspace(tool)) problems.push(`${tool} should be refused in a workspace solution`);
     }
-    for (const tool of ['create_app', 'create_pages', 'save_api']) {
+    // llm-tools places these from the session's x-ua-project-id, which the bridge sends.
+    for (const tool of ['create_app', 'create_pages', 'save_api', 'create_agent', 'create_dataset', 'create_metrics',
+      'create_experiments', 'create_context_graph', 'create_test_suite', 'create_test_plan']) {
       if (gate.landsOutsideWorkspace(tool)) problems.push(`${tool} places its item, so it must not be refused`);
+    }
+
+    // Every tool call of a folder in a workspace carries that workspace; Global carries none.
+    const bridge = await import(new URL('./mcp-bridge.mjs', import.meta.url));
+    same(bridge.clientHeaders({ sessionId: 's1', solutionId: 'e_1', version: '1.0.0', workspaceId: '194' })[contracts.WORKSPACE_HEADER], '194',
+      'a call from a workspace folder names the workspace');
+    for (const workspaceId of ['0', 0, null, undefined, 'abc']) {
+      if (contracts.WORKSPACE_HEADER in bridge.clientHeaders({ sessionId: 's1', version: '1.0.0', workspaceId })) {
+        problems.push(`a call with workspace ${JSON.stringify(workspaceId)} must carry no workspace header`);
+      }
+    }
+
+    // A new automation is seen in llm-tools' current answer ({ success, response }) and in the older flat one.
+    const { createdEntityRefs } = await import(new URL('./lib/mcp-entity-changes.mjs', import.meta.url));
+    const savedReply = (payload) => [{ jsonrpc: '2.0', id: 7, result: { structuredContent: payload, content: [] } }];
+    const refsOf = (payload, args = {}) => createdEntityRefs({ server: '/mcp/automation-code', tool: 'compile_and_save_workflow', args, replies: savedReply(payload), requestId: 7 });
+    same(refsOf({ success: true, response: { workflowId: 'wf_new', version: 1, created: true } }), [{ kind: 'automation', id: 'wf_new' }],
+      'a created automation in the { success, response } answer');
+    same(refsOf({ ok: true, workflowId: 'wf_new', version: 1, created: true }), [{ kind: 'automation', id: 'wf_new' }], 'a created automation in the flat answer');
+    same(refsOf({ success: true, response: { workflowId: 'wf_old', version: 4, created: false } }, { workflowId: 'wf_old' }), [], 'an update creates nothing');
+
+    // A permission refusal is still one when llm-tools says more after the fixed sentence.
+    const denied = "You don't have permission to perform this action.";
+    const deniedReply = (text) => ({ result: { isError: true, content: [{ type: 'text', text }] } });
+    for (const [text, expected] of [[denied, true], [`${denied} compile_and_save_workflow needs NEBULA_MCP_TOOLS CREATE and EDIT in workspace 194.`, true],
+      [JSON.stringify({ ok: false, error: `${denied} Needs CREATE.` }), true], [JSON.stringify({ success: false, error: { error: denied } }), true],
+      ['The automation failed to compile.', false]]) {
+      if (bridge.isPermissionRefusal(deniedReply(text)) !== expected) problems.push(`isPermissionRefusal should be ${expected} for: ${text.slice(0, 80)}`);
     }
     // A read must never be gated as a write: it would refuse looking at another
     // workspace, which is always allowed.

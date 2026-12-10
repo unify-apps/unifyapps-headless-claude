@@ -127,7 +127,7 @@ function handoffToConsume(ctx) {
   if (claimed) return claimed;
   return readHandoff(ctx.cwd, Date.now(), undefined, ctx.sessionId).state === 'claimed' ? null : handoffIdentity(ctx.cwd);
 }
-async function open(host, id, ctx, { overrideFolder = false, storage = 'platform', created = false, request = null, requestTruncated = false } = {}) {
+async function open(host, id, ctx, { overrideFolder = false, storage = 'platform', created = false, request = null, requestTruncated = false, expectedWorkspace = null } = {}) {
   const sessionId = validatedSessionId(ctx.sessionId ?? process.env.CLAUDE_CODE_SESSION_ID);
   const service = ctx.service ?? folderService(host, storage, ctx.cwd, sessionId, id);
   const logHeaders = { sessionId };
@@ -148,6 +148,13 @@ async function open(host, id, ctx, { overrideFolder = false, storage = 'platform
   // record already lives somewhere, and everything this folder builds has to land
   // beside it. A local solution has no workspace at all.
   const workspace = storage === 'local' ? { ...GLOBAL_WORKSPACE } : await namedWorkspace(host, records.solution.projectId);
+  // `create_solution` on a tenant whose llm-tools predates its `workspaceId`
+  // drops it and makes the record in Global. Refused here, before the folder is
+  // settled on it, so setup asks again rather than building in the wrong place.
+  if (expectedWorkspace && storage !== 'local' && String(workspace.id) !== String(expectedWorkspace.id)) {
+    throw new UaError('WORKSPACE_MISMATCH', undefined, { asset: `The new solution "${records.solution.properties.name}"`,
+      assetWorkspace: workspace.name, solutionWorkspace: expectedWorkspace.name });
+  }
   ensureFolderSelection(ctx.cwd, { tenant: host, solutionId: id, override: overrideFolder });
   // The `create_solution` tool adds the `UnifyApps Headless` tag itself, as the
   // CLI create does. A tenant whose platform predates that leaves it off, so the
@@ -483,8 +490,10 @@ export async function run(command, args, flags, ctx) {
     const handoff = handoffToConsume(ctx);
     // `--created`: setup made the record a moment ago through the `create_solution`
     // tool and opens it here, so the table says Created and the tag is checked.
+    // `--workspace` with it names the workspace that create was asked for.
+    const expectedWorkspace = flags.created && flags.workspace !== undefined ? await workspaceFrom(tenant, flags) : null;
     const result = await open(tenant, id, { ...ctx, service: undefined },
-      { overrideFolder: !!flags['override-folder'], storage: storageFor(tenant, id, flags), created: Boolean(flags.created), ...openingRequestFrom(flags.request) });
+      { overrideFolder: !!flags['override-folder'], storage: storageFor(tenant, id, flags), created: Boolean(flags.created), expectedWorkspace, ...openingRequestFrom(flags.request) });
     consumeHandoff(ctx.cwd, handoff);
     return result;
   }
@@ -501,22 +510,23 @@ export async function run(command, args, flags, ctx) {
     // the tool, with exactly these arguments (the tool adds the `UnifyApps Headless` tag itself),
     // or this command without `--prepare` for a tenant whose solutions live in the
     // folder, where no tool can write.
-    // The workspace the solution is made in. `create_solution` takes no workspace,
-    // so anything but Global is created here instead, where the request can carry
-    // the workspace header.
+    // The workspace the solution is made in. `create_solution` takes it as
+    // `workspaceId`, and goes through the same NEBULA_MCP_TOOLS check as every
+    // other create; the direct create below is never checked for that permission.
     const workspace = await workspaceFrom(tenant, flags);
     if (flags.prepare) {
-      const via = storage === 'local' || !workspace.global ? 'cli' : 'tool';
+      const via = storage === 'local' ? 'cli' : 'tool';
       const throughTool = via === 'tool';
+      const toolArguments = workspace.global ? { name } : { name, workspaceId: workspace.id };
       return { data: { prepared: true, via, storage, name, sameName, workspace,
-        ...(throughTool ? { tool: { server: 'solution', name: 'create_solution', arguments: { name } } } : {}) },
-      message: throughTool ? `Ready to create "${name}" on ${tenant} through create_solution.`
-        : workspace.global ? `Ready to create "${name}" in this folder.`
-          : `Ready to create "${name}" on ${tenant} in the ${workspace.name} workspace.` };
+        ...(throughTool ? { tool: { server: 'solution', name: 'create_solution', arguments: toolArguments } } : {}) },
+      message: !throughTool ? `Ready to create "${name}" in this folder.`
+        : workspace.global ? `Ready to create "${name}" on ${tenant} through create_solution.`
+          : `Ready to create "${name}" on ${tenant} in the ${workspace.name} workspace through create_solution.` };
     }
     const service = folderService(tenant, storage, ctx.cwd, ctx.sessionId);
     let record;
-    // Through the entity API itself: this create is the fallback for a tenant without `create_solution`, the local store's own, and every create into a workspace.
+    // Through the entity API itself: this create is the fallback for a tenant without `create_solution` and the local store's own.
     try { record = await service.create('e_solution', { name, description: '', memory: renderMemory({}) }, { tags: [SOLUTION_TAG], direct: true, workspaceId: workspace.id }); }
     catch (error) {
       // A tenant that answers but cannot create the record can still keep this solution in the folder.
