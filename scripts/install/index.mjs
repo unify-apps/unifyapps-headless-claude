@@ -125,6 +125,10 @@ export function confirmer(options, open = openTerminal) {
         if (['', 'y', 'yes'].includes(answer)) return true;
         if (['n', 'no'].includes(answer)) return false;
       }
+    } catch (error) {
+      // The input ended (Ctrl-D, or a closed pipe) before a yes or no: nobody can be asked.
+      if (error?.code === 'ERR_USE_AFTER_CLOSE') return null;
+      throw error;
     } finally { ask.close(); terminal.close(); }
   };
 }

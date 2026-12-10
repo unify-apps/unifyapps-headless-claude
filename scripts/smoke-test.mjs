@@ -736,6 +736,7 @@ try {
     ['no terminal', {}, () => null, null],
     ['typed n', {}, terminal('n\n'), false],
     ['typed Enter', {}, terminal('\n'), true],
+    ['input ended before a yes or no', {}, terminal('maybe\n'), null],
   ];
   for (const [label, options, open, expected] of confirmCases) {
     const got = await confirmer(options, open)('Add them?');
