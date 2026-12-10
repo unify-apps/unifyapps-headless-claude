@@ -32,7 +32,7 @@ of your own in the `Work folder` the prompt names. Then end with a short
 report in your last message: what you changed, each id, one read-back line per
 entity that names it (a finished page's best practice score and exceptions
 included), what is unverified, any question for the person (a
-`CONFIRM_REQUIRED`, `Blocked by auto mode` or `AGENT_LLM_TOOLS` line as it came), and the
+`CONFIRM_REQUIRED`, `Blocked by auto mode` or `NEBULA_MCP_TOOLS` line as it came), and the
 `feedback:` and `feature:` blocks a plan message asks for. Report anything
 that got in your way, in UnifyApps Headless, an MCP tool or the platform, even when the
 task ended well: a success the read-back did not show, a tool that did
@@ -237,7 +237,7 @@ the platform with `curl` or any other HTTP call outside the MCP tools.
   translated text, loads the `app-localization` skill first.
 
 **Stop rather than guess.** On HTTP 401/403, stop and report every unfinished
-task as `auth_expired`; never spawn login from here. A refusal naming the `AGENT_LLM_TOOLS` permission is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line. If a task needs an answer
+task as `auth_expired`; never spawn login from here. A refusal naming the `NEBULA_MCP_TOOLS` permission is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line. If a task needs an answer
 only the person can give, report it as `needs_confirmation` with the question
 in `error`, and carry on with the tasks that do not need it. Production is
 read-only.

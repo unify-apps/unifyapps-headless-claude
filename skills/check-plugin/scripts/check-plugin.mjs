@@ -111,7 +111,7 @@ async function networkStep() {
 }
 
 const refusedCall = (error) => {
-  if (error?.code === 'PERMISSION_REQUIRED') return fails('PERMISSION_REQUIRED', error.message, 'tenant admin', "The tenant gives one answer for two causes, so check both: (1) Platform Settings > Feature Flags: turn on the UnifyApps Headless MCP tools. (2) This person's role: add the AGENT_LLM_TOOLS permission. Then sign out and in again.");
+  if (error?.code === 'PERMISSION_REQUIRED') return fails('PERMISSION_REQUIRED', error.message, 'tenant admin', "The tenant gives one answer for two causes, so check both: (1) Platform Settings > Feature Flags: turn on the UnifyApps Headless MCP tools. (2) This person's role: add the NEBULA_MCP_TOOLS permission. Then sign out and in again.");
   if (error?.code === 'MODULE_DISABLED') return fails('MODULE_DISABLED', error.message, 'UnifyApps', 'Turn on the MCP tools module for this tenant.');
   if (error?.code === 'AUTH_EXPIRED') return fails('AUTH_EXPIRED', 'The tenant did not accept the sign-in.', 'you', 'Ask the agent to set up UnifyApps Headless again, and sign in.');
   return null;

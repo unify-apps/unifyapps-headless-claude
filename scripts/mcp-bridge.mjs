@@ -24,7 +24,7 @@
 // send that checkout's own diff, and the files new dataSources answer (Storage
 // bindings, an automation's binding) are written into it (`localPath`; see
 // `folder/code-checkout.mjs`).
-// A tool's refusal for the AGENT_LLM_TOOLS permission is answered as what it means
+// A tool's refusal for the NEBULA_MCP_TOOLS permission is answered as what it means
 // (see `isPermissionRefusal`). Some calls are refused before they leave: a delete
 // without the person's yes (`destructiveCall`), a page built by hand at a
 // sign-in address such as /login (`handBuiltAuthPage`), and a call that changes
@@ -39,7 +39,7 @@ import { UA_HOME, canonicalCwd, readRecords, readRegistry, readState, sessionFor
 import { claudeProcessSession } from './folder/claude-process.mjs';
 import { parsePlan } from './lib/formats.mjs';
 import { approveFolder } from './lib/session-paths.mjs';
-import { confirmRequiredText, GLOBAL_WORKSPACE_NAME, isTenantOnlyRead, normalizeTenant, UaError, SOLUTION_TAG } from './lib/contracts.mjs';
+import { confirmRequiredText, GLOBAL_WORKSPACE_NAME, isTenantOnlyRead, normalizeTenant, UaError, SOLUTION_TAG, workspaceHeaders } from './lib/contracts.mjs';
 import { landsOutsideWorkspace, withWorkspace, workspaceAllows, writeTargets } from './lib/workspace-gate.mjs';
 import { repairEntityWorkspace, resolveWorkspace, workspaceOfEntity } from './platform/workspaces.mjs';
 import { handBuiltAuthPage } from './lib/auth-pages.mjs';
@@ -64,7 +64,7 @@ import {
 } from './folder/code-checkout.mjs';
 
 /** The plugin version that made the call. llm-tools governs a call that carries it
- * (the AGENT_LLM_TOOLS permission check, see `isPermissionRefusal`). */
+ * (the NEBULA_MCP_TOOLS permission check, see `isPermissionRefusal`). */
 function pluginVersion() {
   try { return String(JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version ?? ''); }
   catch { return ''; }
@@ -82,13 +82,17 @@ const headerSafe = (value) => {
  * (which puts the call under llm-tools' permission check), and `x-ua-check-versions`,
  * which asks the tenant tools to compare the version a write names with the
  * stored one; without it they drop the version, so the platform's own agents,
- * which fill every optional input, keep working. */
-export function clientHeaders({ sessionId, solutionId, version = pluginVersion() } = {}) {
+ * which fill every optional input, keep working. A folder whose solution works
+ * in a workspace also sends `x-ua-project-id`: llm-tools creates into the
+ * session's workspace from it, and a create with no workspace input of its own
+ * (an automation, an AI agent) otherwise lands in Global. Global sends none. */
+export function clientHeaders({ sessionId, solutionId, version = pluginVersion(), workspaceId } = {}) {
   const headers = {
     'x-ua-session-id': headerSafe(sessionId),
     'x-ua-solution-id': headerSafe(solutionId),
     'x-ua-plugin-version': headerSafe(version),
     'x-ua-check-versions': 'true',
+    ...workspaceHeaders(workspaceId),
   };
   return Object.fromEntries(Object.entries(headers).filter(([, value]) => value));
 }
@@ -140,7 +144,7 @@ export function bridgeContext(cwd = process.cwd(), claudeSessionId = process.env
   const onlySignedInHere = startingEntry && !Object.hasOwn(sessions, caller)
     && startingEntry.cwd === session.cwd && startingEntry.tenant === tenant;
   const sessionId = liveSessionId ?? (onlySignedInHere ? claudeSessionId : session.sessionId);
-  const identity = { sessionId, solutionId, version: pluginVersion() };
+  const identity = { sessionId, solutionId, version: pluginVersion(), workspaceId: row.workspaceId ?? null };
   return { tenant, url: tenantMcp(tenant).url, cookie: readCookie(tenant), home: row.path, storage: row.storage ?? 'platform',
     // The workspace this folder's solution works in. Absent means Global.
     workspaceId: row.workspaceId ?? null, workspaceName: row.workspaceName ?? null,
@@ -179,7 +183,9 @@ export function tenantToolContext({ host, sessionId = callerSessionId(), solutio
   const folderSession = own ? null : sessionForFolder(folder);
   const matching = own ?? (folderSession?.tenant === tenant ? folderSession : null);
   const resolvedSolutionId = solutionId === undefined ? matching?.solutionId : solutionId;
-  const identity = { sessionId, solutionId: resolvedSolutionId, version: pluginVersion() };
+  // The folder's workspace belongs to the folder's solution, so a call naming another solution carries none.
+  const workspaceId = matching && resolvedSolutionId === matching.solutionId ? matching.workspaceId ?? null : null;
+  const identity = { sessionId, solutionId: resolvedSolutionId, version: pluginVersion(), workspaceId };
   return { tenant, url: tenantMcp(tenant).url, cookie: readCookie(tenant), home: null, identity, client: clientHeaders(identity) };
 }
 
@@ -629,7 +635,7 @@ export function keepKeyOut(replies, { home, sessionId } = {}, name, args = {}) {
 }
 
 // llm-tools refuses a call carrying `x-ua-plugin-version` when the signed-in
-// person's role lacks the AGENT_LLM_TOOLS action the tool needs, with one fixed
+// person's role lacks the NEBULA_MCP_TOOLS action the tool needs, with one fixed
 // sentence (`PERMISSION_DENIED` below) in the error envelope of that tool's
 // family: the bare text, `{ ok: false, error }` or `errors[].errorPayload.message`. A builder's two tries would send it again,
 // and the CLI read it as an outage. A permission read that fails (a 5xx, its own
@@ -639,7 +645,9 @@ export function keepKeyOut(replies, { home, sessionId } = {}, name, args = {}) {
 // and since the bridge cannot tell a missing permission from a failed read, the
 // line says both (`permissionRequiredText`).
 const PERMISSION_DENIED = "You don't have permission to perform this action.";
-const isDenied = (value) => typeof value === 'string' && value.trim() === PERMISSION_DENIED;
+// Starts with, not equals: llm-tools may follow the sentence with what is
+// missing (the action, the workspace), and that is still the same refusal.
+const isDenied = (value) => typeof value === 'string' && value.trim().startsWith(PERMISSION_DENIED);
 export function isPermissionRefusal(reply) {
   if (reply?.result?.isError !== true) return false;
   return (reply.result.content ?? []).some((item) => {
@@ -648,7 +656,7 @@ export function isPermissionRefusal(reply) {
     let answer;
     try { answer = JSON.parse(item.text); } catch { return false; }
     const errors = Array.isArray(answer?.errors) ? answer.errors : [];
-    return [answer?.error, answer?.error?.message, answer?.message,
+    return [answer?.error, answer?.error?.message, answer?.error?.error, answer?.message,
       ...errors.map((entry) => entry?.errorPayload?.message ?? entry?.message)].some(isDenied);
   });
 }
@@ -683,7 +691,7 @@ function permissionRequiredText({ host, tool, email, signIn }) {
   // or the tenant just failed to read the role's permissions for a moment, and
   // nothing here tells the two apart. So the fix is named, but calling again
   // is never ruled out as the thing that clears it.
-  return `${host} refused ${tool || 'the call'}: you don't have access to this tool. UnifyApps Headless's tool calls there need the AGENT_LLM_TOOLS permission on ${who}'s role `
+  return `${host} refused ${tool || 'the call'}: you don't have access to this tool. UnifyApps Headless's tool calls there need the NEBULA_MCP_TOOLS permission on ${who}'s role `
     + '(VIEW to read, and CREATE, EDIT and DELETE to build, or ALL). '
     + 'UnifyApps Headless cannot tell from this refusal alone whether the role truly lacks it or the tenant just failed to read the role\'s permissions just then. '
     + 'If the role does not have it, a tenant admin must add it. '
@@ -1023,7 +1031,8 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
     const client = ctx.client ?? {};
     return { ...ctx, client: clientHeaders({ sessionId: ctx.identity?.sessionId ?? client['x-ua-session-id'],
       solutionId: ctx.identity?.solutionId ?? client['x-ua-solution-id'],
-      version: ctx.identity?.version ?? client['x-ua-plugin-version'] }) };
+      version: ctx.identity?.version ?? client['x-ua-plugin-version'],
+      workspaceId: ctx.identity?.workspaceId ?? client['x-ua-project-id'] }) };
   };
   const server = target.slice('/mcp/'.length);
   // The sign-in check behind a permission refusal, kept per tenant (`signInVerdicts`).
@@ -1042,7 +1051,7 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
   // a successful tool call from is read as the tenant's own `enable_nebula_tools`
   // flag being off, since that gate denies every tool the same way. A refusal
   // that comes after another tool already got through this tenant is read as
-  // the signed-in person's role lacking that one tool's AGENT_LLM_TOOLS action,
+  // the signed-in person's role lacking that one tool's NEBULA_MCP_TOOLS action,
   // since the flag would have denied the earlier call too. This is a guess, not
   // a fact the tenant states: a session whose very first call happens to be one
   // the role lacks would read the same as a flag that is off.

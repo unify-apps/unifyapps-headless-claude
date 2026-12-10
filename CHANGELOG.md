@@ -4,6 +4,18 @@ What changed in each release of UnifyApps Headless for Claude Code.
 
 ## Unreleased
 
+- A solution in a workspace builds there. Every tool call from its folder names
+  the workspace, so a new automation, AI agent, evaluation dataset, metric or
+  experiment, context graph, and Test Studio suite or plan lands in that
+  workspace instead of Global. These are no longer refused in a workspace
+  solution; a connection, a custom connector and an API policy still are,
+  because the platform cannot place them yet.
+- A new automation is linked to the solution and kept in its workspace again.
+- A solution created in a workspace goes through the same permission check as
+  every other create.
+- A refused tool names the permission the platform checks, `NEBULA_MCP_TOOLS`
+  ("Nebula" in Settings > Governance > Roles), and is still recognised as a
+  refusal when the platform says more after it.
 - A file made public now waits for your yes. Uploading an app icon, a splash
   image or a test file makes a link anyone can download, so the plugin asks
   first and names the file, its size and type. A changed file asks again. The

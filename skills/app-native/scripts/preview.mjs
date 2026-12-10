@@ -15,7 +15,7 @@
 // that read, `list_interface_versions` says whether the app was ever published:
 // `open` stops for an app never published and `link` warns. A failed version
 // read is said and stops nothing; a refusal (the production gate, an expired
-// sign-in, the AGENT_LLM_TOOLS permission) is never caught.
+// sign-in, the NEBULA_MCP_TOOLS permission) is never caught.
 // A refused address or link is never printed. The reads go through UnifyApps Headless's
 // bridge with the saved sign-in, so the production check applies and
 // no token is ever an argument. The link carries only the address (the Preview QR's matrix
@@ -44,7 +44,7 @@ const STORE_LINKS = Object.freeze({
 const ID_SKIP = new Set(['manager', 'create', 'ai-create', 'modules', 'packages', 'template-components', 'edit', 'clone', 'share', 'code-builder']);
 const APP_ID = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/u;
 // What a read may never swallow: the production gate's two refusals, a sign-in
-// that ran out, and the tenant refusing UnifyApps Headless's tools to this person (AGENT_LLM_TOOLS): each one
+// that ran out, and the tenant refusing UnifyApps Headless's tools to this person (NEBULA_MCP_TOOLS): each one
 // refuses the next call the same way, so it stops the command rather than becoming a warning.
 const REFUSALS = new Set(['PRODUCTION_BLOCKED', 'ENVIRONMENT_UNCONFIRMED', 'AUTH_EXPIRED', 'PERMISSION_REQUIRED']);
 const NEVER_PUBLISHED_FIX = 'publish the app once, or open the draft from the builder\'s Preview QR with "Use current login session" on';

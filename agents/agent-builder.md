@@ -28,7 +28,7 @@ Do it under every rule here: read first, build, read back. Write every file
 of your own in the `Work folder` the prompt names. Then end with a short
 report in your last message: what you changed, each id, one read-back line per
 entity that names it, what is unverified, any question for the person (a
-`CONFIRM_REQUIRED`, `Blocked by auto mode` or `AGENT_LLM_TOOLS` line as it came), and the
+`CONFIRM_REQUIRED`, `Blocked by auto mode` or `NEBULA_MCP_TOOLS` line as it came), and the
 `feedback:` and `feature:` blocks a plan message asks for. Report anything
 that got in your way, in UnifyApps Headless, an MCP tool or the platform, even when the
 task ended well: a success the read-back did not show, a tool that did
@@ -205,7 +205,7 @@ Do not use `sleep`; the run tools do their own waiting. Two things no tool waits
 
 ## Stopping
 
-On HTTP 401/403, stop and report every unfinished task as `auth_expired`; never spawn login from this agent. A refusal naming the `AGENT_LLM_TOOLS` permission is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line. Put the agent's platform id in `ids.entity`. Set `change` to `created` when this task made the agent, `updated` when it already existed, or `deleted` when it deleted the agent itself. Put anything the tools did not show in `unverified` with the one check that would settle it. If a check fails, use `status: "failed"` and explain the error.
+On HTTP 401/403, stop and report every unfinished task as `auth_expired`; never spawn login from this agent. A refusal naming the `NEBULA_MCP_TOOLS` permission is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line. Put the agent's platform id in `ids.entity`. Set `change` to `created` when this task made the agent, `updated` when it already existed, or `deleted` when it deleted the agent itself. Put anything the tools did not show in `unverified` with the one check that would settle it. If a check fails, use `status: "failed"` and explain the error.
 
 If a reply carries a `warning` — an apology that means the agent never ran, a trace with no model call, instructions that never mention searching — do not report `ok` on the strength of that reply. Follow the warning first.
 

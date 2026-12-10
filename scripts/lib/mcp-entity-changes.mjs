@@ -246,13 +246,17 @@ function adapter(server, tool, payload, args, isError) {
     }
   }
   if (server === '/mcp/automation-code') {
-    if (tool === 'compile_and_save_workflow' && id(payload.workflowId) && version(payload.version) !== undefined
-      && (!isError || payload.saved === true || payload.wrote === true)) {
-      const row = change('automation', payload.workflowId, payload.created === true ? 'create' : 'update', payload);
-      return [{ ...row, version: version(payload.version) }];
+    // llm-tools answers `{ success, response: {...} }` here since 2026-11-25; older
+    // tenants answer the fields flat. Read both, or a new automation goes unseen:
+    // never linked, and never kept in its workspace.
+    const body = object(payload.response ?? payload);
+    if (tool === 'compile_and_save_workflow' && id(body.workflowId) && version(body.version) !== undefined
+      && (!isError || body.saved === true || body.wrote === true)) {
+      const row = change('automation', body.workflowId, body.created === true ? 'create' : 'update', body);
+      return [{ ...row, version: version(body.version) }];
     }
-    if (tool === 'deploy_workflow' && id(payload.workflowId) && version(payload.deployedVersion) !== undefined && (!isError || payload.deployed === true)) {
-      return [{ ...change('automation', payload.workflowId, 'deploy', payload), version: version(payload.deployedVersion) }];
+    if (tool === 'deploy_workflow' && id(body.workflowId) && version(body.deployedVersion) !== undefined && (!isError || body.deployed === true)) {
+      return [{ ...change('automation', body.workflowId, 'deploy', body), version: version(body.deployedVersion) }];
     }
   }
   if (server === APP) {
