@@ -27,9 +27,12 @@ const canonicalAgent = (agentType) => String(agentType ?? '').trim();
 // Files that run code or steer Claude in a later session. Blocked at any depth.
 const PROTECTED = new Set([
   '.claude', '.git', '.mcp.json', '.envrc', '.vscode', 'CLAUDE.md', 'CLAUDE.local.md',
+  // AGENTS.md is this plugin's own guide. A code app's checkout keeps Code
+  // Builder's own agent rules in .agents/rules, which people edit in Code Builder.
+  'AGENTS.md', '.agents',
   // A builder plants code here today; a person runs it later with npm, git,
   // a shell, or an editor, outside anything this hook can see.
-  'package.json', '.npmrc', '.yarnrc', '.yarnrc.yml', '.husky', '.github', '.gitlab-ci.yml',
+  'package.json', '.npmrc', '.yarnrc', '.yarnrc.yml', '.husky', '.github', '.gitlab-ci.yml', 'Makefile', 'GNUmakefile',
   'node_modules', '.zshrc', '.zshenv', '.zprofile', '.bashrc', '.bash_profile', '.profile',
   '.ssh', '.idea',
 ]);
@@ -39,7 +42,7 @@ const PROTECTED_LOWER = new Set([...PROTECTED].map((name) => name.toLowerCase())
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 // Windows has a PowerShell tool beside, or instead of, Bash.
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
-const WRITE_DENY = 'UnifyApps Headless builder agents may write only inside the working folder or the system temp folder, and never to .claude, .git, CLAUDE.md, package.json, shell startup files or other files that run code later.';
+const WRITE_DENY = 'UnifyApps Headless builder agents may write only inside the working folder or the system temp folder, and never to .claude, .git, CLAUDE.md, AGENTS.md, package.json, shell startup files or other files that run code later.';
 
 // The file may not exist yet, so resolve its nearest existing folder. That
 // also resolves a symlink that points out of the working folder.
