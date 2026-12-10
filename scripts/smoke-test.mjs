@@ -700,6 +700,52 @@ try {
   record(name, wrong.length === 0, wrong.map((item) => JSON.stringify(item)).join('\n        '));
 }
 
+// The installer adds Claude Code's permission rules only after the person's
+// yes to a question that names them, never a first time when nobody can be
+// asked, and keeps rules the person added before up to date with no question.
+try {
+  const { shouldAddRules, rulesQuestion } = await import(new URL('./install/targets/claude.mjs', import.meta.url));
+  const { confirmer } = await import(new URL('./install/index.mjs', import.meta.url));
+  const { MCP_SERVERS } = await import(new URL('./lib/permission-rules.mjs', import.meta.url));
+  const { Readable, Writable } = await import('node:stream');
+  const problems = [];
+  const none = { ok: false, missing: { allow: MCP_SERVERS.map((server) => `mcp__plugin_ua_${server}`), ask: [] } };
+  const some = { ok: false, missing: { allow: [`mcp__plugin_ua_${MCP_SERVERS[0]}`], ask: [] } };
+  let asked = [];
+  const answer = (value) => async (question) => { asked.push(question); return value; };
+  const cases = [
+    ['all rules there', { ok: true }, answer(true), false, 0],
+    ['first time, yes', none, answer(true), true, 1],
+    ['first time, no', none, answer(false), false, 1],
+    ['first time, nobody to ask', none, answer(null), false, 1],
+    ['settings unreadable, nobody to ask', null, answer(null), false, 1],
+    ['added before, one server new', some, answer(false), true, 0],
+  ];
+  for (const [label, rules, confirm, expected, questions] of cases) {
+    asked = [];
+    const got = await shouldAddRules(rules, confirm);
+    if (got !== expected) problems.push(`${label}: expected ${expected}, got ${got}`);
+    if (asked.length !== questions) problems.push(`${label}: asked ${asked.length} times, expected ${questions}`);
+  }
+  const question = rulesQuestion([...MCP_SERVERS]);
+  if (!MCP_SERVERS.every((server) => question.includes(server)) || !/Deletes and public uploads still ask/u.test(question)) problems.push('the question does not name every server and what still asks');
+  const terminal = (typed) => () => ({ input: Readable.from([typed]), output: new Writable({ write(chunk, encoding, done) { done(); } }), close() {} });
+  const confirmCases = [
+    ['--yes', { yes: true }, () => null, true],
+    ['--update', { update: true }, terminal('y\n'), null],
+    ['no terminal', {}, () => null, null],
+    ['typed n', {}, terminal('n\n'), false],
+    ['typed Enter', {}, terminal('\n'), true],
+  ];
+  for (const [label, options, open, expected] of confirmCases) {
+    const got = await confirmer(options, open)('Add them?');
+    if (got !== expected) problems.push(`confirm ${label}: expected ${expected}, got ${got}`);
+  }
+  record('the installer adds the Claude Code rules only after a yes', problems.length === 0, problems.join('\n        '));
+} catch (error) {
+  record('the installer adds the Claude Code rules only after a yes', false, error.message);
+}
+
 const failed = results.filter((result) => !result.ok);
 process.stdout.write(`\n${results.length - failed.length}/${results.length} checks passed\n`);
 process.exit(failed.length ? 1 : 0);

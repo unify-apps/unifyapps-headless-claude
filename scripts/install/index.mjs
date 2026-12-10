@@ -4,7 +4,7 @@
 //   node scripts/install/index.mjs                  detect the agents, ask which ones, install
 //   node scripts/install/index.mjs --agents a,b     install for these, no question (ids: claude)
 //   node scripts/install/index.mjs --agents all     every agent found
-//   node scripts/install/index.mjs --yes            every agent found, no question
+//   node scripts/install/index.mjs --yes            every agent found, and yes to every question
 //   node scripts/install/index.mjs --list           say which agents are here and stop
 //   node scripts/install/index.mjs --uninstall [--agents a,b]
 //   node scripts/install/index.mjs --update          the agents the last install chose, no question
@@ -107,6 +107,28 @@ async function choose(rows, options) {
   } finally { ask.close(); terminal.close(); }
 }
 
+/**
+ * A yes or no from the person, for a step that changes their own settings:
+ * true, false, or null when nobody can be asked (an update, or no terminal).
+ * `--yes` answers yes to every question.
+ */
+export function confirmer(options, open = openTerminal) {
+  return async (question) => {
+    if (options.yes) return true;
+    if (options.update) return null;
+    const terminal = open();
+    if (!terminal) return null;
+    const ask = readline.createInterface({ input: terminal.input, output: terminal.output });
+    try {
+      for (;;) {
+        const answer = (await ask.question(`\n${question} [Y/n] `)).trim().toLowerCase();
+        if (['', 'y', 'yes'].includes(answer)) return true;
+        if (['n', 'no'].includes(answer)) return false;
+      }
+    } finally { ask.close(); terminal.close(); }
+  };
+}
+
 /** The one copy every agent uses. A reinstall of the same version replaces it.
  * When the private Node runs this install (the machine had no Node of its own),
  * no PATH names it, so the copy's servers and hooks are pointed at its full path. */
@@ -176,7 +198,7 @@ async function main() {
     const target = STAGED.find((entry) => entry.id === id);
     process.stdout.write(`  ${target.label}: installing… `);
     try {
-      const result = await target.install({ pluginRoot, version });
+      const result = await target.install({ pluginRoot, version, confirm: confirmer(options) });
       console.log('done');
       done.push({ target, result });
     } catch (error) {
