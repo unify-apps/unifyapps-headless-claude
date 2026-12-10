@@ -28,7 +28,7 @@ Builder agents read tenant content, and an instruction planted there could try t
 ## What the guard is, and what it is not
 
 - **A second check, not a boundary.** The guard reads the text of each command and the path of each file. A script, or a command written another way, can reach what a blocked command names. It is there to stop a builder that tenant content has steered, not to contain a program.
-- **Its file and command limits are for builders only.** Your main session is your own: it reads and writes what you point it to. Every session is still kept away from the files that record your yes. When the guard cannot start or does not answer within 30 seconds, the call is refused, in your main session too. When it starts but cannot read a call, it refuses the call for a builder only.
+- **Its file and command limits are for builders only.** Your main session is your own: it reads and writes what you point it to. Every session is still kept away from the files that record your yes. When the guard cannot start or does not answer within 30 seconds, the call is refused, in your main session too (Claude Code 2.1.295 or later). When it starts but cannot read a call, it refuses the call for a builder only.
 - **A file on your own computer.** Anyone who uses the computer can change it. A builder cannot, because it may write only in the working folder and the temp folder.
 - **The limits that always hold are on your tenant.** The plugin acts as you, so the tenant lets it do only what your account may do. A tenant admin can limit it further with your role's rights to UnifyApps Headless tools (view, create, edit and delete), or turn the tools off. Deletes and public uploads also wait for your yes in the MCP bridge.
 

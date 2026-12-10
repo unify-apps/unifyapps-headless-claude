@@ -719,7 +719,9 @@ try {
     ['first time, no', none, answer(false), false, 1],
     ['first time, nobody to ask', none, answer(null), false, 1],
     ['settings unreadable, nobody to ask', null, answer(null), false, 1],
-    ['added before, one server new', some, answer(false), true, 0],
+    ['one server not allowed yet, no', some, answer(false), false, 1],
+    ['one server not allowed yet, yes', some, answer(true), true, 1],
+    ['every server allowed, a script or ask rule missing', { ok: false, missing: { allow: ['Bash(node x *)'], ask: ['mcp__plugin_ua_object__delete_object'] } }, answer(null), true, 0],
   ];
   for (const [label, rules, confirm, expected, questions] of cases) {
     asked = [];
@@ -728,20 +730,27 @@ try {
     if (asked.length !== questions) problems.push(`${label}: asked ${asked.length} times, expected ${questions}`);
   }
   const question = rulesQuestion([...MCP_SERVERS]);
-  if (!MCP_SERVERS.every((server) => question.includes(server)) || !/Deletes and public uploads still ask/u.test(question)) problems.push('the question does not name every server and what still asks');
+  if (!MCP_SERVERS.every((server) => question.includes(server)) || !/Deletes, public uploads, connection changes/u.test(question)) problems.push('the question does not name every server and what still asks');
   const terminal = (typed) => () => ({ input: Readable.from([typed]), output: new Writable({ write(chunk, encoding, done) { done(); } }), close() {} });
   const confirmCases = [
     ['--yes', { yes: true }, () => null, true],
     ['--update', { update: true }, terminal('y\n'), null],
     ['no terminal', {}, () => null, null],
     ['typed n', {}, terminal('n\n'), false],
-    ['typed Enter', {}, terminal('\n'), true],
-    ['input ended before a yes or no', {}, terminal('maybe\n'), null],
+    ['typed Enter', {}, terminal('\n'), false],
+    ['typed y', {}, terminal('y\n'), true],
+    ['input ended at the question', {}, terminal(''), null],
+    ['input ended after an unclear answer', {}, terminal('maybe\n'), null],
   ];
   for (const [label, options, open, expected] of confirmCases) {
     const got = await confirmer(options, open)('Add them?');
     if (got !== expected) problems.push(`confirm ${label}: expected ${expected}, got ${got}`);
   }
+  // The real terminal open, in a process with no terminal at all: nobody to ask, never a crash.
+  const noTerminal = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `const { confirmer } = await import(${JSON.stringify(pathToFileURL(path.join(root, 'scripts/install/index.mjs')).href)}); console.log(JSON.stringify(await confirmer({})('Add them?')));`],
+  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], detached: true, timeout: 30_000 });
+  if (noTerminal.status !== 0 || noTerminal.stdout.trim() !== 'null') problems.push(`with no terminal: exit ${noTerminal.status}, ${(noTerminal.stdout + noTerminal.stderr).trim().split('\n').slice(0, 2).join(' ')}`);
   record('the installer adds the Claude Code rules only after a yes', problems.length === 0, problems.join('\n        '));
 } catch (error) {
   record('the installer adds the Claude Code rules only after a yes', false, error.message);

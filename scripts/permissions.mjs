@@ -2,7 +2,8 @@
 // Writes, or checks, the permission rules UnifyApps Headless needs under Claude Code's auto
 // mode in the person's own Claude settings (`~/.claude/settings.json`, or
 // `$CLAUDE_CONFIG_DIR/settings.json`). The rules match every UnifyApps Headless version, so
-// one run lasts across updates. `setup.sh` runs `apply` at install.
+// one run lasts across updates. The installer runs `apply` only after the person's yes
+// (`install/targets/claude.mjs`).
 //
 //   node scripts/permissions.mjs [apply]        add the missing rules, take out retired
 //                                               ones, keep a backup

@@ -4,11 +4,11 @@ What changed in each release of UnifyApps Headless for Claude Code.
 
 ## Unreleased
 
-- Installing for Claude Code now shows the permission rules and asks before
-  adding them to your Claude settings. `--yes` still adds them, and an update
-  keeps rules you added before.
+- Installing for Claude Code now names the permission rules and adds them only
+  when you type yes. Enter is no. A server you have not allowed yet is always
+  asked about, `--yes` still adds them, and with no terminal nothing is added.
 - When the safety guard cannot start, or does not answer within 30 seconds,
-  Claude Code refuses the call instead of letting it through.
+  Claude Code 2.1.295 or later refuses the call instead of letting it through.
 - `SECURITY.md` says what the guard does and does not limit, and how to run
   builders in Claude Code's sandbox.
 - A solution in a workspace builds there. Every tool call from its folder names

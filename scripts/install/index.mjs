@@ -62,11 +62,16 @@ const USAGE = `Usage: install [--agents ${TARGETS.map((t) => t.id).join(',')}|al
 /** The terminal, even when the installer itself was piped in (curl … | bash). */
 function openTerminal() {
   if (process.stdin.isTTY) return { input: process.stdin, output: process.stdout, close() {} };
-  try {
-    const input = fs.createReadStream('/dev/tty');
-    const output = fs.createWriteStream('/dev/tty');
-    return { input, output, close() { input.destroy(); output.end(); } };
-  } catch { return null; }
+  // Opened here, so a machine with no terminal (CI, Docker, ssh without -t,
+  // Windows) fails inside this try instead of as a stream error later.
+  let read, write;
+  try { read = fs.openSync('/dev/tty', 'r'); write = fs.openSync('/dev/tty', 'w'); } catch {
+    if (read !== undefined) fs.closeSync(read);
+    return null;
+  }
+  const input = fs.createReadStream(null, { fd: read });
+  const output = fs.createWriteStream(null, { fd: write });
+  return { input, output, close() { input.destroy(); output.end(); } };
 }
 
 function describe(found) {
@@ -119,11 +124,16 @@ export function confirmer(options, open = openTerminal) {
     const terminal = open();
     if (!terminal) return null;
     const ask = readline.createInterface({ input: terminal.input, output: terminal.output });
+    // Input that ends while a question waits (Ctrl-D, a closed pipe) never answers it.
+    const closed = new Promise((resolve) => ask.once('close', () => resolve(null)));
     try {
       for (;;) {
-        const answer = (await ask.question(`\n${question} [Y/n] `)).trim().toLowerCase();
-        if (['', 'y', 'yes'].includes(answer)) return true;
-        if (['n', 'no'].includes(answer)) return false;
+        // No is the default: a change to the person's settings needs a typed yes.
+        const typed = await Promise.race([ask.question(`\n${question} [y/N] `), closed]);
+        if (typed === null) return null;
+        const answer = typed.trim().toLowerCase();
+        if (['y', 'yes'].includes(answer)) return true;
+        if (['', 'n', 'no'].includes(answer)) return false;
       }
     } catch (error) {
       // The input ended (Ctrl-D, or a closed pipe) before a yes or no: nobody can be asked.
