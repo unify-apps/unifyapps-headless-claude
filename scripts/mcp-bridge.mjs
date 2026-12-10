@@ -1433,7 +1433,7 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
         const key = callKey(name, msg.params?.arguments, ctx.tenant);
         if (!takeDeleteYes(key)) {
           const answer = elicit ? await elicit({ tool: name, summary: destructive.summary }) : 'unavailable';
-          if (answer === 'decline') return refuse(`CONFIRM_DECLINED: ${destructive.summary}. The person answered no, so nothing was deleted. Do not ask again unless they bring it up.`);
+          if (answer === 'decline') return refuse(`CONFIRM_DECLINED: ${destructive.summary}. The person answered no, so nothing was ${name === 'upload_public_file' ? 'uploaded' : 'deleted'}. Do not ask again unless they bring it up.`);
           if (answer !== 'accept') {
             const pendingId = addPendingDelete({ key, tool: name, summary: destructive.summary });
             return refuse(confirmRequiredText(pendingId, destructive.summary, { failedYes: Boolean(failedYesFor(pendingId)) }));
@@ -1631,7 +1631,8 @@ export function main(target = process.argv[2]) {
       pendingElicits.set(id, (value) => { clearTimeout(timer); pendingElicits.delete(id); resolve(value); });
     });
     write({ jsonrpc: '2.0', id, method: 'elicitation/create', params: {
-      message: `${summary}. This cannot be undone. Delete it?`,
+      // A public upload is gated like a delete, but it adds a file rather than removing one.
+      message: tool === 'upload_public_file' ? `${summary}. Upload it?` : `${summary}. This cannot be undone. Delete it?`,
       // No fields: the answer is the accept or decline itself, which every
       // client renders without having to draw a form.
       requestedSchema: { type: 'object', properties: {}, required: [] },

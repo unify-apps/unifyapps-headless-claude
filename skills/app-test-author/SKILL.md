@@ -333,20 +333,27 @@ one.
 1. **Ask for the file** in chat: its path on this machine. Ask once per
    file the run needs, at approval when the scenarios already show it,
    otherwise when a helper's `needs_answer` asks for it.
-2. **Warn before anything is uploaded.** Ask with AskUserQuestion:
-   "`<file name>` will be uploaded to `<tenant>` as a public file: anyone
-   who has the link can download it, and it stays there after the run.
-   Continue?", with `Upload it publicly` and `Don't upload`. When the file
-   looks private (a key, an `.env`, a spreadsheet of customers or staff),
-   say so in the question. Only `Upload it publicly` uploads, and it covers
-   this one file. On anything else nothing is uploaded: the step takes a
-   generated file when the scenario can do with one, otherwise the scenario
-   moves to "not covered" with the reason.
-3. **Upload it.** Copy the file into `<run-folder>/files/` (the bridge
+2. **Call it once.** Copy the file into `<run-folder>/files/` (the bridge
    reads an upload only from the working folder or a temp folder), then call
    `upload_public_file` with the platform screen `url`, `filePath` set to
-   that copy, and `mimeType` when you know it. Its reply's `step` is the
-   upload step's `file`, holding the public link.
+   that copy, and `mimeType` when you know it. Some agents ask the person
+   through the tool itself: then the reply is already their answer, either
+   the upload (its `step`, go to step 4) or `CONFIRM_DECLINED` (nothing was
+   uploaded; handle it as a no in step 3). Otherwise the bridge sends nothing
+   yet: it answers `CONFIRM_REQUIRED (d_…)` with a summary naming the file,
+   its size and type.
+3. **Warn, and ask once.** Ask with AskUserQuestion: "`<file name>` will be
+   uploaded to `<tenant>` as a public file: anyone who has the link can
+   download it, and it stays there after the run. `<summary> (d_…)`.
+   Continue?", the summary and id exactly as the bridge gave them, with
+   `Yes, upload it publicly` and `Don't upload`. When the file looks private
+   (a key, an `.env`, a spreadsheet of customers or staff), say so in the
+   question. Only `Yes, upload it publicly` uploads, and it covers this one
+   file as it is now: make the same call again and its reply's `step` is
+   the upload step's `file`, holding the public link. On anything else
+   nothing is uploaded: the step takes a generated file when the scenario
+   can do with one, otherwise the scenario moves to "not covered" with the
+   reason.
 4. **Hand it on.** Put the link in the `uploadFiles` of every run-file
    entry that uploads this file, or send it to the helper that asked
    (`parallel-authoring.md`), and add it to `scenarios.md`'s run header, so

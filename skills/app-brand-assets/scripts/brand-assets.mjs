@@ -21,6 +21,7 @@ import { analyse, greyscale, inksOf, lift, maxRadius, readImage, recolour, silho
 import { blank, circleMask, contrast, fill, fitInto, hexToRgb, masked, over, place, ring, rgbToHex, roundedSquareMask, strokeRect, text } from './lib/raster.mjs';
 import { ANDROID_SAFE_RADIUS, ANDROID_VISIBLE_RADIUS, CANVAS, DEFAULT_COLOURS, FILES, FIT, SPLASH_IMAGE_WIDTH, SPLASH_VISIBLE_RADIUS, fitScale } from './lib/specs.mjs';
 import { withHost } from '../../../scripts/lib/tool-host.mjs';
+import { confirmRequiredOf } from '../../../scripts/lib/contracts.mjs';
 
 export { withHost };
 
@@ -251,18 +252,34 @@ export async function upload({ tools, outDir, appId, apply = false, namePrefix =
   if (!apply) return { ok: true, applied: false, plan };
 
   // Every file first: when one fails, nothing is written to the app.
+  // A public link waits for the person's yes, so every file is tried before
+  // asking: one question then covers them all, and the next --apply sends them.
   const links = {};
+  const confirm = [];
   for (const entry of manifest.files) {
-    const reply = await tools.call('upload_public_file', {
-      filePath: path.resolve(outDir, entry.file),
-      fileName: `${namePrefix}-${path.basename(entry.file)}`,
-      mimeType: 'image/png',
-    });
+    let reply;
+    try {
+      reply = await tools.call('upload_public_file', {
+        filePath: path.resolve(outDir, entry.file),
+        fileName: `${namePrefix}-${path.basename(entry.file)}`,
+        mimeType: 'image/png',
+      });
+    } catch (error) {
+      const asked = confirmRequiredOf(error?.message);
+      if (!asked) throw error;
+      confirm.push(asked);
+      continue;
+    }
     const url = reply?.file?.url;
     if (typeof url !== 'string' || !url.startsWith('https://')) {
       return { ok: false, code: 'UPLOAD_FAILED', message: `${entry.file} uploaded with no https link; nothing was written to the app.`, uploaded: links };
     }
     links[entry.file] = url;
+  }
+  if (confirm.length) {
+    return { ok: false, code: 'CONFIRM_REQUIRED', confirm, question: confirm.map((asked) => asked.question).join('; '),
+      message: `Each file becomes a public link, so it waits for the person's yes. Ask with AskUserQuestion, with \`question\` in the question text exactly as written and an option starting with "Yes" first. On the yes, run the same command with --apply again. Nothing was written to the app${Object.keys(links).length ? `; ${Object.keys(links).length} file(s) were already uploaded` : ''}.`,
+      uploaded: links };
   }
   const values = { brandAssets: { ...manifest.values.brandAssets }, splashScreen: { ...manifest.values.splashScreen } };
   for (const entry of manifest.files) values[entry.panel][entry.key] = links[entry.file];

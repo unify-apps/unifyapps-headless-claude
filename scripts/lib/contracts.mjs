@@ -234,6 +234,9 @@ export const DELETE_TOOL_NAMES = Object.freeze([
   // A mobile app's signing keys: a store refuses an update signed with other keys, so taking
   // them off the release service is gated like a delete.
   "remove_app_signing_keys",
+  // A file anyone with the link can download, outside the tenant's sign-in. Once
+  // someone has it, taking it down does not take it back.
+  "upload_public_file",
   // The context-graph server: a graph, its types, a source, a node's rules,
   // graph records, and the workflow tests it composes.
   "delete_context_graph", "delete_context_graph_node", "delete_context_graph_edge",
@@ -334,6 +337,16 @@ export function deleteGateText() {
 export const confirmRequiredText = (id, summary, { failedYes = false } = {}) =>
   `CONFIRM_REQUIRED (${id}): ${summary}. A delete cannot be undone. Ask the person with AskUserQuestion: put "${summary} (${id})" in the question text, exactly as written here, offer "Yes, go ahead" first and "No" second. Several deletes may share one question: list each one's "summary (id)" exactly, and a yes approves all of them only when every one is shown; a no drops them all. A builder agent reports this as needs_confirmation with this line. After a yes, make the exact same call again.`
   + (failedYes ? ' A yes was recorded for this id but the question did not quote the summary exactly, so it did not count — ask again with the text below, word for word.' : '');
+
+/**
+ * The `{ id, summary, question }` of a `confirmRequiredText` refusal inside `text`, or null.
+ * A script that makes gated calls hands these back, so the main session asks the person
+ * and runs the script again. `question` is the "summary (id)" the yes must quote.
+ */
+export function confirmRequiredOf(text) {
+  const match = /CONFIRM_REQUIRED \((d_[0-9a-f]+)\): ([\s\S]*?)\. A delete cannot be undone/u.exec(String(text ?? ''));
+  return match ? { id: match[1], summary: match[2], question: `${match[2]} (${match[1]})` } : null;
+}
 
 const detail = (details, ...keys) => keys.map((key) => String(details?.[key] ?? "").trim());
 

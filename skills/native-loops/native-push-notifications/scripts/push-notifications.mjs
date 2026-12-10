@@ -19,6 +19,7 @@ import { configFile, isAlreadyExists, lookupRequest, readLookup, readRunResponse
 import { describeFirebaseFile, readFirebaseFile } from './lib/firebase-file.mjs';
 import { bundleIdIssues, checkIcon, issueSentence, normaliseColour } from './lib/identity.mjs';
 import { toolRefusal, withHost } from '../../../../scripts/lib/tool-host.mjs';
+import { confirmRequiredOf } from '../../../../scripts/lib/contracts.mjs';
 
 export { toolRefusal, withHost };
 
@@ -220,15 +221,24 @@ export async function setup({ tools, rest, appId, workDir, keyFile, projectNumbe
 
     // Found first: a tenant without it gets nothing written and no connection left behind.
     const automationId = await findAutomation(rest);
-    if (Object.keys(identity.write).length) await tools.app.call('update_app_build_info', { appId, values: identity.write });
-
+    // The icon's public link waits for the person's yes, so it goes before any
+    // write: a run that stops to ask has changed nothing.
     const brandValues = {};
     if (icon) {
-      const reply = await tools.app.call('upload_public_file', { filePath: icon, fileName: `${appId}-notification-icon.png`, mimeType: 'image/png' });
+      let reply;
+      try {
+        reply = await tools.app.call('upload_public_file', { filePath: icon, fileName: `${appId}-notification-icon.png`, mimeType: 'image/png' });
+      } catch (error) {
+        const asked = confirmRequiredOf(error?.message);
+        if (!asked) throw error;
+        return { ok: false, applied: false, code: 'CONFIRM_REQUIRED', confirm: [asked], question: asked.question,
+          message: 'The notification icon becomes a public link, so it waits for the person\'s yes. Ask with AskUserQuestion, with `question` in the question text exactly as written and an option starting with "Yes" first. On the yes, run the same command with --apply again. Nothing was written.' };
+      }
       const url = reply?.file?.url;
       if (typeof url !== 'string' || !url.startsWith('https://')) throw failure('UPLOAD_FAILED', 'The notification icon uploaded with no https link.');
       brandValues.notificationIcon = url;
     }
+    if (Object.keys(identity.write).length) await tools.app.call('update_app_build_info', { appId, values: identity.write });
     if (colourToWrite) brandValues.notificationColor = colourToWrite;
     if (Object.keys(brandValues).length) await writePanel(tools, appId, 'brandAssets', brandValues);
 

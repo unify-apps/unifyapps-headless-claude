@@ -99,6 +99,12 @@ function summaryOf(name, args) {
   if (name === 'remove_app_signing_keys') {
     return `Remove the ${a.platform ?? '?'} signing keys of app ${a.appId ?? '?'}: builds that need them stop until new keys are set, and a store refuses an update signed with different keys`;
   }
+  if (name === 'upload_public_file') {
+    // The bridge has already read `filePath` into `contentBase64`, so the yes covers these exact bytes.
+    const bytes = typeof a.contentBase64 === 'string' ? Buffer.byteLength(a.contentBase64, 'base64') : null;
+    const facts = [bytes === null ? null : `${Math.max(1, Math.round(bytes / 1024))} KB`, a.mimeType ?? null].filter(Boolean).join(', ');
+    return `Make ${a.fileName ?? 'a file'}${facts ? ` (${facts})` : ''} public: anyone with the link can download it, without signing in`;
+  }
   if (name === 'apply_interface_version_diff') return `Overwrite app ${a.interfaceId ?? '?'} with parts of a ${a.source?.kind ?? 'saved'} version`;
   if (deleteOpOf(name)) {
     const count = deleteEdits(name, a).length;

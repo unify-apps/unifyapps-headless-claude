@@ -137,6 +137,7 @@ private key included, into the conversation.
 | `AUTOMATION_MISSING` | This tenant cannot make the config files. Nothing was written. Tell the person what `message` says. |
 | `AUTOMATION_FAILED` | Usually the project number and the key belong to two different Firebase projects, or the key's account is not a Firebase admin. Check both with the person, then run `--apply` again: the upload and connection are reused. |
 | `UPLOAD_FAILED`, `CONNECTION_FAILED` | Say what `message` names and run `--apply` again. |
+| `CONFIRM_REQUIRED` | The notification icon becomes a public link, so it waits for the person's yes. Nothing was written. Ask with AskUserQuestion: "Upload the notification icon as a public file? Anyone with the link can download it, as with every app icon. <question>", the reply's `question` exactly as given, with `Yes, upload it` first and `No` second. On the yes, run `--apply` again. On a no, run it again without `--icon`. |
 
 ## What is not covered
 

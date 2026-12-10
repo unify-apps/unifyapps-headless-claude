@@ -56,18 +56,22 @@ backgrounds, and the splash image width, 288 dp, the size Android 12 draws a spl
    recipe and make again. Look at `<work folder>/out/preview.png` yourself: each icon under the mask
    the phone puts on it, the safe zones as rings, and the splash at its real size on a phone.
    Remake until nothing is cut off, unreadable or the wrong colour.
-6. **Ask once.** Show the person the preview: give its full path, and on macOS open it for them
-   with `open <path>`. List the colours you chose that they did not give. Then ask with
-   AskUserQuestion: "Upload these files and set them as <app name>'s icons and splash screen?",
-   with the options to upload and set them, change something, or keep only the files. The upload is
-   public: anyone with a file's link can download it, as with every app icon. Their yes covers it.
-7. **Upload and set.** Run `upload --out <work folder>/out --app-id <appId>` first: it reads both
-   settings panels and lists the files and keys it would change, writing nothing. Then the same
-   command with `--apply`: it uploads every file, writes the Brand Assets and Splash Screen
-   settings (each a dry run, then the write against the app's current version) and reads both back.
-   `ok: true` with `readBack: "every key matches"` is the proof; anything else, say what it names.
+6. **Check, then ask once.** Run `upload --out <work folder>/out --app-id <appId>`: it reads both
+   settings panels and lists the files and keys it would change, writing nothing.
    `code: "PANELS_MISSING"` means this tenant cannot write these settings yet: hand the person the
-   files and the table above, to add in the builder under Settings.
+   files and the table above, to add in the builder under Settings. Otherwise run the same command
+   with `--apply`. Each file becomes a public link, so this first run uploads and writes nothing
+   and answers `code: "CONFIRM_REQUIRED"` with a `question`: every file's summary and id. Show the
+   person the preview: give its full path, and on macOS open it for them with `open <path>`. List
+   the colours you chose that they did not give. Then ask with AskUserQuestion: "Upload these files
+   and set them as <app name>'s icons and splash screen? Anyone with a file's link can download
+   it, as with every app icon. <question>", the `question` exactly as given, with
+   `Yes, upload and set them` first, then change something, then keep only the files.
+7. **Upload and set.** On the yes, run `--apply` again: it uploads every file, writes the Brand
+   Assets and Splash Screen settings (each a dry run, then the write against the app's current
+   version) and reads both back. `ok: true` with `readBack: "every key matches"` is the proof;
+   anything else, say what it names. A second `CONFIRM_REQUIRED` means the yes did not quote the
+   `question` word for word, or a file changed since: ask again with the new `question`.
 8. **Tell the person** what is set now, with the read-back, and that icons and the splash screen
    are built into the app: phones get them only after a publish and a new store build. Offer the
    publish as `ua-change` § Releases says; a store build is started by the person in the builder's

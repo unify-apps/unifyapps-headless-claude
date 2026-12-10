@@ -30,8 +30,8 @@ extension:
    URL the panel's app is served at, since the helpers walk it there
    ([local-rules.md](local-rules.md), _Extension side panel_).
 3. **Warn and upload it** exactly as SKILL.md, _Generated or uploaded file_, steps 2
-   and 3 say: the same question, and on `Upload it publicly` the same
-   `upload_public_file` call with `mimeType` `application/zip`. Its reply's
+   and 3 say: the same `upload_public_file` call with `mimeType` `application/zip`,
+   the same question, and on `Yes, upload it publicly` the same call again. Its reply's
    `file.url` is the extension's link.
 4. **Build its entry** — the object `deliver_steps` takes in `extensions`
    ([submission-contract.md](submission-contract.md)):
