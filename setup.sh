@@ -3,7 +3,7 @@
 #
 #   bash setup.sh                       find the coding agents here, ask which to install for
 #   bash setup.sh --agents claude
-#   bash setup.sh --yes                 every agent found, no question
+#   bash setup.sh --yes                 every agent found, and yes to every question
 #   bash setup.sh --list                which agents are here
 #   bash setup.sh --uninstall [--agents …]
 #   bash setup.sh --check               is Node ready, and is the plugin installed in each agent

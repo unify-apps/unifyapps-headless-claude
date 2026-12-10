@@ -6,7 +6,8 @@
           {
             "type": "command",
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/tool-guard.mjs\"",
-            "timeout": 10
+            "timeout": 30,
+            "onFailure": "block"
           }
         ],
         "matcher": "Bash|PowerShell|Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Skill|Task|Agent|mcp__plugin_ua_.*|mcp__argent__.*"

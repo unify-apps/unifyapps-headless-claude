@@ -700,6 +700,62 @@ try {
   record(name, wrong.length === 0, wrong.map((item) => JSON.stringify(item)).join('\n        '));
 }
 
+// The installer adds Claude Code's permission rules only after the person's
+// yes to a question that names them, never a first time when nobody can be
+// asked, and keeps rules the person added before up to date with no question.
+try {
+  const { shouldAddRules, rulesQuestion } = await import(new URL('./install/targets/claude.mjs', import.meta.url));
+  const { confirmer } = await import(new URL('./install/index.mjs', import.meta.url));
+  const { MCP_SERVERS } = await import(new URL('./lib/permission-rules.mjs', import.meta.url));
+  const { Readable, Writable } = await import('node:stream');
+  const problems = [];
+  const none = { ok: false, missing: { allow: MCP_SERVERS.map((server) => `mcp__plugin_ua_${server}`), ask: [] } };
+  const some = { ok: false, missing: { allow: [`mcp__plugin_ua_${MCP_SERVERS[0]}`], ask: [] } };
+  let asked = [];
+  const answer = (value) => async (question) => { asked.push(question); return value; };
+  const cases = [
+    ['all rules there', { ok: true }, answer(true), false, 0],
+    ['first time, yes', none, answer(true), true, 1],
+    ['first time, no', none, answer(false), false, 1],
+    ['first time, nobody to ask', none, answer(null), false, 1],
+    ['settings unreadable, nobody to ask', null, answer(null), false, 1],
+    ['one server not allowed yet, no', some, answer(false), false, 1],
+    ['one server not allowed yet, yes', some, answer(true), true, 1],
+    ['every server allowed, a script or ask rule missing', { ok: false, missing: { allow: ['Bash(node x *)'], ask: ['mcp__plugin_ua_object__delete_object'] } }, answer(null), true, 0],
+  ];
+  for (const [label, rules, confirm, expected, questions] of cases) {
+    asked = [];
+    const got = await shouldAddRules(rules, confirm);
+    if (got !== expected) problems.push(`${label}: expected ${expected}, got ${got}`);
+    if (asked.length !== questions) problems.push(`${label}: asked ${asked.length} times, expected ${questions}`);
+  }
+  const question = rulesQuestion([...MCP_SERVERS]);
+  if (!MCP_SERVERS.every((server) => question.includes(server)) || !/Deletes, public uploads, connection changes/u.test(question)) problems.push('the question does not name every server and what still asks');
+  const terminal = (typed) => () => ({ input: Readable.from([typed]), output: new Writable({ write(chunk, encoding, done) { done(); } }), close() {} });
+  const confirmCases = [
+    ['--yes', { yes: true }, () => null, true],
+    ['--update', { update: true }, terminal('y\n'), null],
+    ['no terminal', {}, () => null, null],
+    ['typed n', {}, terminal('n\n'), false],
+    ['typed Enter', {}, terminal('\n'), false],
+    ['typed y', {}, terminal('y\n'), true],
+    ['input ended at the question', {}, terminal(''), null],
+    ['input ended after an unclear answer', {}, terminal('maybe\n'), null],
+  ];
+  for (const [label, options, open, expected] of confirmCases) {
+    const got = await confirmer(options, open)('Add them?');
+    if (got !== expected) problems.push(`confirm ${label}: expected ${expected}, got ${got}`);
+  }
+  // The real terminal open, in a process with no terminal at all: nobody to ask, never a crash.
+  const noTerminal = spawnSync(process.execPath, ['--input-type=module', '-e',
+    `const { confirmer } = await import(${JSON.stringify(pathToFileURL(path.join(root, 'scripts/install/index.mjs')).href)}); console.log(JSON.stringify(await confirmer({})('Add them?')));`],
+  { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], detached: true, timeout: 30_000 });
+  if (noTerminal.status !== 0 || noTerminal.stdout.trim() !== 'null') problems.push(`with no terminal: exit ${noTerminal.status}, ${(noTerminal.stdout + noTerminal.stderr).trim().split('\n').slice(0, 2).join(' ')}`);
+  record('the installer adds the Claude Code rules only after a yes', problems.length === 0, problems.join('\n        '));
+} catch (error) {
+  record('the installer adds the Claude Code rules only after a yes', false, error.message);
+}
+
 const failed = results.filter((result) => !result.ok);
 process.stdout.write(`\n${results.length - failed.length}/${results.length} checks passed\n`);
 process.exit(failed.length ? 1 : 0);

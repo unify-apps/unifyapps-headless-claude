@@ -4,7 +4,7 @@
 //   node scripts/install/index.mjs                  detect the agents, ask which ones, install
 //   node scripts/install/index.mjs --agents a,b     install for these, no question (ids: claude)
 //   node scripts/install/index.mjs --agents all     every agent found
-//   node scripts/install/index.mjs --yes            every agent found, no question
+//   node scripts/install/index.mjs --yes            every agent found, and yes to every question
 //   node scripts/install/index.mjs --list           say which agents are here and stop
 //   node scripts/install/index.mjs --uninstall [--agents a,b]
 //   node scripts/install/index.mjs --update          the agents the last install chose, no question
@@ -62,11 +62,16 @@ const USAGE = `Usage: install [--agents ${TARGETS.map((t) => t.id).join(',')}|al
 /** The terminal, even when the installer itself was piped in (curl … | bash). */
 function openTerminal() {
   if (process.stdin.isTTY) return { input: process.stdin, output: process.stdout, close() {} };
-  try {
-    const input = fs.createReadStream('/dev/tty');
-    const output = fs.createWriteStream('/dev/tty');
-    return { input, output, close() { input.destroy(); output.end(); } };
-  } catch { return null; }
+  // Opened here, so a machine with no terminal (CI, Docker, ssh without -t,
+  // Windows) fails inside this try instead of as a stream error later.
+  let read, write;
+  try { read = fs.openSync('/dev/tty', 'r'); write = fs.openSync('/dev/tty', 'w'); } catch {
+    if (read !== undefined) fs.closeSync(read);
+    return null;
+  }
+  const input = fs.createReadStream(null, { fd: read });
+  const output = fs.createWriteStream(null, { fd: write });
+  return { input, output, close() { input.destroy(); output.end(); } };
 }
 
 function describe(found) {
@@ -105,6 +110,37 @@ async function choose(rows, options) {
       try { return parseChoice(answer, rows, found); } catch (error) { terminal.output.write(`${error.message}\n`); }
     }
   } finally { ask.close(); terminal.close(); }
+}
+
+/**
+ * A yes or no from the person, for a step that changes their own settings:
+ * true, false, or null when nobody can be asked (an update, or no terminal).
+ * `--yes` answers yes to every question.
+ */
+export function confirmer(options, open = openTerminal) {
+  return async (question) => {
+    if (options.yes) return true;
+    if (options.update) return null;
+    const terminal = open();
+    if (!terminal) return null;
+    const ask = readline.createInterface({ input: terminal.input, output: terminal.output });
+    // Input that ends while a question waits (Ctrl-D, a closed pipe) never answers it.
+    const closed = new Promise((resolve) => ask.once('close', () => resolve(null)));
+    try {
+      for (;;) {
+        // No is the default: a change to the person's settings needs a typed yes.
+        const typed = await Promise.race([ask.question(`\n${question} [y/N] `), closed]);
+        if (typed === null) return null;
+        const answer = typed.trim().toLowerCase();
+        if (['y', 'yes'].includes(answer)) return true;
+        if (['', 'n', 'no'].includes(answer)) return false;
+      }
+    } catch (error) {
+      // The input ended (Ctrl-D, or a closed pipe) before a yes or no: nobody can be asked.
+      if (error?.code === 'ERR_USE_AFTER_CLOSE') return null;
+      throw error;
+    } finally { ask.close(); terminal.close(); }
+  };
 }
 
 /** The one copy every agent uses. A reinstall of the same version replaces it.
@@ -176,7 +212,7 @@ async function main() {
     const target = STAGED.find((entry) => entry.id === id);
     process.stdout.write(`  ${target.label}: installing… `);
     try {
-      const result = await target.install({ pluginRoot, version });
+      const result = await target.install({ pluginRoot, version, confirm: confirmer(options) });
       console.log('done');
       done.push({ target, result });
     } catch (error) {
