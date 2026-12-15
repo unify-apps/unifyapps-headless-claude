@@ -9,9 +9,9 @@ the block [native-design-spec](../../../native-design-spec/SKILL.md), through
 Figma is fetched only by the `ua:design-capture` agent. Writes files in the solution
 folder only, never to the tenant.
 
-Used by `/ua:native-build-loop` and `/ua:app-build-loop` (from a design; a
+Used by `ua:native-build-loop` and `ua:app-build-loop` (from a design; a
 feature from a description goes through the [feature stage](feature.md)),
-`/ua:native-fix-loop` and `/ua:app-fix-loop` (when the design changed or no
+`ua:native-fix-loop` and `ua:app-fix-loop` (when the design changed or no
 store exists) and `native-audit` (when its `ui` check has no store yet).
 
 The store follows the app's platform (`loops platform <appId>`): a MOBILE

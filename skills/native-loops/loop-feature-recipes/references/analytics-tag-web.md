@@ -35,8 +35,8 @@ recipe instead.
 
 | # | Kind | What | Builder | Knowledge it loads |
 | --- | --- | --- | --- | --- |
-| 1 | app (question 2: every page) | The snippet as a top-level `<script>` in the app's header code, written with `update_app_settings` panel `customCode`: read what is stored first, keep it, add the snippet, and send header and footer together | `ua:app-agent` | `ua:app-craft` (`references/custom-css-and-code.md` § App header, footer and HTML attributes), `ua:app-design`; the sheet `concepts/interface-record/custom-code` |
-| 2 | page bind (question 2: some pages) | The snippet in each page's `customCode.header`, through the `update_page_settings` step of `apply_page_edits`, after reading it with `get_page_outlines {view: "settings"}` | `ua:app-agent` | as row 1; the sheet `concepts/pages/custom-code` |
+| 1 | app (question 2: every page) | The snippet as a top-level `<script>` in the app's header code, written with `update_app_settings` panel `customCode` as a header edit, `{"op": "add_tag", "tag": "script"}` with an id such as `analytics-tag`, so every other tag is kept | `ua:app-agent` | `ua:app-craft` (`references/custom-css-and-code.md` § App header, footer and HTML attributes), `ua:app-design`; the sheet `concepts/interface-record/custom-code` |
+| 2 | page bind (question 2: some pages) | The snippet in each page's `customCode.header`, through the `update_page_settings` step of `apply_page_edits` as the same `{"op": "add_tag"}` edit | `ua:app-agent` | as row 1; the sheet `concepts/pages/custom-code` |
 
 ## Security
 

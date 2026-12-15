@@ -6,7 +6,7 @@ Runs as [audit checks](../audit-checks.md) § The check agent says. Issues:
 `LG<g>-<nn>`, `check: logic`, `kind: logic`, `interaction` or
 `navigation`. The block is [native-logic-review](../../../native-logic-review/SKILL.md);
 in a loops run its findings become issues and the fix waits for
-`/ua:native-fix-loop`, never for this check.
+`ua:native-fix-loop`, never for this check.
 
 ## Config (the check agent, from the cache)
 

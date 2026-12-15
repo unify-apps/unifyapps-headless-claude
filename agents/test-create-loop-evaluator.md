@@ -2,6 +2,8 @@
 name: test-create-loop-evaluator
 description: Judge whether one run of the app-test-create-loop skill is done, as an agent that did not run it — checking from the run file, Test Studio reads and the session transcripts, never from the orchestrator's account, that every planned case is saved, authored or parked with a reason and evidence, that each saved case exists in Test Studio, that no one was asked anything after kickoff, that every behaviour the survey saw has a case or a parked entry, and that names, users and cleanup match the run contract — and answer met or not met per check. The app-test-create-loop skill starts a fresh one at the end of every run.
 skills: [ua-safety]
+model: sonnet
+effort: medium
 tools: [Bash, Read, ToolSearch, mcp__plugin_ua_app-testing]
 disallowedTools: [Artifact, Agent, Edit, Write]
 ---
@@ -27,7 +29,7 @@ it only when a check needs to know what the loop was meant to do.
 ## What you can read
 
 Already loaded: `ua-safety`. Everything else you may read is
-below: 7 files, about 13,400 words. Before your first tool call, pick every row
+below: 7 files, about 13,700 words. Before your first tool call, pick every row
 your tasks need and read them all in one batch of parallel Read calls. For a file
 over 1,500 words, read its `## Contents` list first, then only the sections you need.
 Load a skill (a `SKILL.md` row) with the Skill tool.
@@ -37,10 +39,10 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 | `loops/app-test-create-loop/references/policies.md` | 1,900 | `app-test-author` stops for the person at the points below. |
 | `loops/app-test-create-loop/references/report.md` | 600 | `tests/<app slug>/loops/<firing id>/report.md`, written once, after every case is terminal and the evaluator has given its last answer, and holding that answer. |
 | `loops/app-test-create-loop/references/run-contract.md` | 1,200 | The run contract is the one place the person decides how an create loop runs. |
-| `loops/app-test-create-loop/references/sign-in.md` | 1,300 | Every test user the contract names is signed in at kickoff, the only stage the person is present for. |
+| `loops/app-test-create-loop/references/sign-in.md` | 1,400 | Every test user the contract names is signed in at kickoff, the only stage the person is present for. |
 | `loops/app-test-create-loop/references/stalls.md` | 1,900 | `tests/<app slug>/loops/<firing id>/run.json`, written by the main session only. |
-| `loops/app-test-create-loop/SKILL.md` | 2,900 | Authors every in-scope UI test case of one UnifyApps app with no person in the loop between kickoff and the final report — the person answers a short run contract… |
-| `skills/app-test-author/references/parallel-authoring.md` | 3,600 | right after the sign-in: the saved sign-in, the run file, dispatch, reports and questions, the end-of-run clean-up |
+| `loops/app-test-create-loop/SKILL.md` | 3,000 | Authors every in-scope UI test case of one UnifyApps app with no person in the loop between kickoff and the final report — the person answers a short run contract… |
+| `skills/app-test-author/references/parallel-authoring.md` | 3,700 | right after the sign-in: the saved sign-in, the run file, dispatch, reports and questions, the end-of-run clean-up |
 <!-- /gen:contents -->
 
 ## The checks

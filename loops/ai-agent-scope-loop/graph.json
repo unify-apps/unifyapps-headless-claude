@@ -1,0 +1,21 @@
+{
+  "loop": "ai-agent-scope-loop",
+  "about": "The steps of one AI agent scope piece of a /ua:scope-loop run: from an idea, a draft PRD or an ask to extend an agent to an approved PRD written in rounds with a fresh reviewer, a plan of the agent's parts with one ticket per capability, and after one yes the empty agent (a new one only) made through a one-task plan and the tickets written out. It never writes instructions beyond the skeleton, tools or knowledge. The front door does the routing, the requirement and the closing summary.",
+  "builds": ["ai-agent"],
+  "ways": {
+    "idea": "a few sentences, call notes or a transcript: round 1 starts from an empty PRD",
+    "draft": "a draft PRD (a Google Doc, a Claude doc, Markdown or a PDF): read into the PRD's sections, its gaps become round 1's questions",
+    "extend": "an existing agent and what to add: its instructions, tools, knowledge sets, skills, guardrails and deployments from the cache fill Current state, and the PRD covers the change"
+  },
+  "nodes": [
+    { "id": "start", "does": "the run folder and the copy of the solution, as the front door's start did them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the agent this piece scopes, new or to extend, and its way in, as the front door wrote them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["settings"] },
+    { "id": "settings", "howto": "nodes/settings.md", "does": "the run settings in one question of at most four: the agent's name, the tracker's team, project and assignee, the first channel, and the model when the person has a rule", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["prd"] },
+    { "id": "prd", "howto": "nodes/prd.md", "does": "the PRD in rounds of at most four: a draft in the template, one fresh reviewer, at most four questions, the revision saved on the solution, then the PRD approval and the version approved", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["plan"] },
+    { "id": "plan", "howto": "nodes/plan.md", "does": "the plan from the approved PRD: T0 the empty agent with its model, persona and instructions skeleton, then one ticket per capability with the instructions, tools, knowledge and guardrail it adds and the acceptance lines it proves", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "nodes/approve.md", "does": "the plan approval: one question showing the tickets and, for a new agent, the empty agent; then a new agent's one-task plan saved and started", "group": "shared", "own": "asks the plan approval every time, whatever the scope's approval says; a new agent saves a one-task plan that makes it empty, an agent that exists saves no plan", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["build"] },
+    { "id": "build", "howto": "nodes/build.md", "does": "a new agent made empty by the agent-builder through the piece's one-task plan, read back with get_agent, and the cache refreshed", "group": "work", "phase": "after-yes", "runs": "background", "required": false, "decide": { "run": "new" }, "next": ["file"] },
+    { "id": "file", "howto": "nodes/file.md", "does": "the tickets written out in build order for the person to file, and recorded on the PRD version", "group": "work", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "nodes/finish.md", "does": "this piece's part of the closing summary; the front door finishes the run", "group": "shared", "own": "writes this piece's lines: the PRD version, the journeys, the tools and knowledge, the agent id, and the tickets in build order, each with the command that starts it", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

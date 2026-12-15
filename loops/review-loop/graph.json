@@ -1,0 +1,18 @@
+{
+  "loop": "review-loop",
+  "frontDoor": true,
+  "about": "The steps of a whole review run. The front door finds what the ask is about, gives the app to the critic loop that reviews that kind of app (a web app or a Code Builder app to app-design-critic-loop, a mobile app to native-design-critic-loop), and ends with one summary of every report. It reviews nothing itself and changes nothing on the tenant: a review piece saves no plan.",
+  "builds": [],
+  "ways": {
+    "app": "an app by name, id or link, a deployed web address or a mobile bundle id, with the critic's own flags"
+  },
+  "nodes": [
+    { "id": "start", "howto": "front-door/start.md", "does": "the run folder, the start check and the copy of the solution: the part every piece's start shares", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["intake"] },
+    { "id": "intake", "howto": "front-door/intake.md", "does": "what the review is about: the app, the passes and the flags, asked only until the app is clear", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the pieces (one per app, its critic loop and its target) and a run-or-skip call with a reason for each optional step no fact decides", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["briefs"] },
+    { "id": "briefs", "kind": "pieces", "pieces": "before-yes", "does": "each piece's own steps before the review walks the app: the config review of a web app and the critic's one round of questions", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "front-door/approve.md", "does": "each piece's approve: a review changes nothing, so it saves no plan, and the brief's answers are the yes for the actions it may take", "group": "shared", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["reviews"] },
+    { "id": "reviews", "kind": "pieces", "pieces": "after-yes", "does": "each piece's critic walks the app, critiques, verifies and reports, and files its tickets after one yes, until each piece's finish is done", "group": "work", "phase": "after-yes", "runs": "background", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "front-door/finish.md", "does": "the finish gate, the closing summary with each report's path and the tickets filed, then the self-review", "group": "shared", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

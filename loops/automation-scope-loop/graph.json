@@ -1,0 +1,20 @@
+{
+  "loop": "automation-scope-loop",
+  "about": "The steps of one automation scope piece of a /ua:scope-loop run: an automation, or a set of automations that work together, from an idea, a draft PRD or an ask to extend existing ones to an approved PRD written in rounds with a fresh reviewer, a plan with one ticket per automation in dependency order, and the tickets written out after one yes. It makes nothing on the tenant: the build loop's first task makes the empty automation. The front door does the routing, the requirement and the closing summary.",
+  "builds": ["automation"],
+  "ways": {
+    "idea": "a few sentences, call notes or a transcript: round 1 starts from an empty PRD",
+    "draft": "a draft PRD (a doc, a Markdown file or a PDF): read into the PRD's sections, its gaps become round 1's questions",
+    "extend": "existing automations and what to add: their triggers, contracts, steps, callers and dependents from the cache fill Current state, and the PRD covers the change"
+  },
+  "nodes": [
+    { "id": "start", "does": "the run folder and the copy of the solution, as the front door's start did them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the automations this piece scopes and its way in, as the front door wrote them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["settings"] },
+    { "id": "settings", "howto": "nodes/settings.md", "does": "the run settings in one question of at most four: the set's name, the tracker's team, project and assignee, the environment the first deploy targets, and the time zone for schedules", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["prd"] },
+    { "id": "prd", "howto": "nodes/prd.md", "does": "the PRD in rounds of at most four: a draft in the template, one fresh reviewer, at most four questions, the revision saved on the solution, then the PRD approval and the version approved", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["plan"] },
+    { "id": "plan", "howto": "nodes/plan.md", "does": "the plan from the approved PRD: the objects first, then one ticket per automation in dependency order, a called automation before its caller, each with its trigger, contract, steps, systems and acceptance lines", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "nodes/approve.md", "does": "the plan approval: one question showing the tickets in build order, before anything is filed", "group": "shared", "own": "asks the plan approval every time, whatever the scope's approval says; an automation scope makes nothing on the tenant, so it saves no plan", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["file"] },
+    { "id": "file", "howto": "nodes/file.md", "does": "the tickets written out in build order for the person to file, and recorded on the PRD version", "group": "work", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "nodes/finish.md", "does": "this piece's part of the closing summary; the front door finishes the run", "group": "shared", "own": "writes this piece's lines: the PRD version, the automations and their triggers, the requirements by priority, the systems, and the tickets in build order, each with the command that starts it", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

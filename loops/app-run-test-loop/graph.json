@@ -1,0 +1,17 @@
+{
+  "loop": "app-run-test-loop",
+  "about": "The steps of one app piece of a test-loop run: one Test Studio suite or plan of a WEB app (no-code, or a Code Builder app) run through the Test Studio triage loop, which starts it, polls it to its end and gives every red a verdict, then one HTML report of every case with the app's run trend from its loop ledger. The front door (test-loop) does the routing, the requirement, the scope and the closing summary. It writes and approves no case and never changes the app. Each step the loop does has its how-to in nodes/<step>.md and writes its proof to R/<piece>/proofs/<step>.json.",
+  "builds": ["app"],
+  "makesNew": false,
+  "ways": {
+    "suite": "a Test Studio suite or plan of the app, named in the ask or picked from the app's suites and plans"
+  },
+  "nodes": [
+    { "id": "start", "howto": "nodes/start.md", "does": "the app's platform and slug, as the front door's start opened the run", "group": "shared", "own": "confirms the app is a WEB app with loops platform (a mobile app's suite is run by the native run test loop) and names its tests folder, and settles the run settings once", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the app this piece runs and its way in, as the front door wrote them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["pick"] },
+    { "id": "pick", "howto": "nodes/pick.md", "does": "the app's platform screen URL, and the one exact suite or plan to run, matched from the ask against the app's suites and plans, or picked by the person in one question when several are candidates", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "nodes/approve.md", "does": "no plan saved: a run changes no case, and runs what Test Studio holds", "group": "shared", "own": "writes a skipped proof, since a test run saves no plan, after the one question when the person asked to see the plans first", "skip": "a test run piece saves no plan: it runs what Test Studio holds and writes no case", "autoSkip": true, "phase": "after-yes", "runs": "foreground", "required": true, "next": ["run"] },
+    { "id": "run", "howto": "nodes/run.md", "does": "the firing made, and the Test Studio triage loop loaded with the suite or plan, which runs it, polls it to its end and classifies every red (with --heal also heals and tickets), followed to its last message; then one HTML report of every case with the triage verdict beside each red and the trend over the last ten runs, its ledger rows, and a dated copy in Downloads, unless the triage loop ran in fallback mode, whose report.md is the record of the run", "group": "work", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "nodes/finish.md", "does": "this piece's part of the closing summary; the front door finishes the run", "group": "shared", "own": "writes this piece's lines: the counts, the stuck executions, the triage loop's closing line and the report's path", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

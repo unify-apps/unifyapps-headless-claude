@@ -144,10 +144,19 @@ export const VERSIONED_UPDATES = Object.freeze({
   export_changeset: one(null),
   update_code_app_settings: one(null),
   publish_code_app: one(null, 'expectedHead', isCommit),
+  // data-pipeline: an update always changes a pipeline that exists
+  update_data_pipeline: one(null),
   // context-graph rules that may be created or changed by the same tool
   save_context_graph_node_match_rule: one('ruleId'),
   save_context_graph_node_data_quality_rule: one('ruleId'),
   set_context_graph_node_match_rule_active: one(null),
+});
+
+// Where to read the version, for a tool whose own input description does not say.
+// `publish_app` was sent with no version, or with `version` in place of
+// `expectedVersion`, in some publishes.
+const WHERE_TO_READ = Object.freeze({
+  publish_app: 'Pass `expectedVersion`: the `entityVersion` that `publish_app {host, appId, dryRun: true}` answers, read right before the publish. Any page save moves it, so a version read earlier is often too old. ',
 });
 
 // Whether the tool's schema has `path` ("key", or "listKey[].key").
@@ -172,7 +181,7 @@ export function missingVersionProblem(name, args, schema) {
   const missing = rule.missing(a);
   if (missing.length === 0) return null;
   return `VERSION_REQUIRED: ${name} was not sent. It changes an item that already exists, but names no version for ${missing.join(', ')}. `
-    + 'Pass the version you read the item at, as the tool\'s description of that input says where to find it. '
+    + (WHERE_TO_READ[name] ?? 'Pass the version you read the item at, as the tool\'s description of that input says where to find it. ')
     + 'Without it the save could wipe out a change someone else made after you read it. '
     + 'When the tool then answers "Version changed", read the item again and redo only your change.';
 }

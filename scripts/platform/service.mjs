@@ -1,6 +1,7 @@
 // The entity transport. It has no output, browser, or cache side effects.
 import { tenantFetch } from './tenant-fetch.mjs';
 import { UaError, normalizeTenant, LIFECYCLE_TYPES, workspaceHeaders } from '../lib/contracts.mjs';
+import { isGlobalWorkspace } from '../lib/workspace-gate.mjs';
 import { fakeEntityApi, fakeEntityReads } from './service-fake.mjs';
 import { localEntityApi, mirrorLocalRecord } from './entity-store.mjs';
 import { callTenantTool } from './tenant-mcp.mjs';
@@ -139,6 +140,23 @@ function toolService({ host, callTool, retry, beforeWrite, sessionId, solutionId
         .filter(id => typeof id === 'string' && id);
       return { definitions, gone, failed };
     },
+    // The apps inside a package: every app record that names it as its parent.
+    // Apps are not UnifyApps Headless's own records, so this read has its own method rather
+    // than going through `search`, which refuses every other type.
+    listPackageApps: async (packageId) => {
+      const records = [], cursors = new Set();
+      let cursor;
+      for (;;) {
+        const answer = await call({ name: 'get_entity_records', route: objectRoute, args: { entityType: 'e_interface',
+          where: { parentInterfaceId: platformId(packageId) }, limit: 100, ...(cursor === undefined ? {} : { cursor }) } });
+        if (!Array.isArray(answer.records)) throw new UaError('PLATFORM_UNREACHABLE', `get_entity_records answered no apps for package ${packageId}.`, { host });
+        records.push(...answer.records);
+        cursor = answer.nextCursor;
+        if (cursor === undefined || cursor === null) return records;
+        if (cursors.has(cursor)) throw new UaError('PAGINATION_ERROR', 'Platform search did not advance to the next page.');
+        cursors.add(cursor);
+      }
+    },
     getAppEntities: async ({ appId, knownVersions }) => {
       const answer = await call({ name: 'get_app_entities', args: { appId: platformId(appId), ...(knownVersions ? { knownVersions } : {}) } });
       if (!answer.tree) throw new UaError('PLATFORM_UNREACHABLE', `get_app_entities answered no tree for app ${appId}.`, { host });
@@ -166,11 +184,11 @@ export function createService({ host, api, callTool, retry = (operation) => oper
   // other call to a real tenant goes through `viaTools`.
   if (!api) {
     if (host === 'platform') throw new UaError('USAGE', 'A tenant is required.');
-    api = async (pathname, body, method, { workspaceId } = {}) => tenantFetch(host, pathname, {
+    api = async (pathname, body, method, { workspaceId: requestWorkspace } = {}) => tenantFetch(host, pathname, {
       method, signal: AbortSignal.timeout(30_000),
       // A write with no workspace header lands in Global, whatever the record
       // says, so a record that lives in a workspace sends it on every write.
-      headers: { 'content-type': 'application/json', ...workspaceHeaders(workspaceId) },
+      headers: { 'content-type': 'application/json', ...workspaceHeaders(requestWorkspace) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
   }
@@ -178,7 +196,8 @@ export function createService({ host, api, callTool, retry = (operation) => oper
     const perform = async () => {
     if (pathname === '/api/entity' || pathname === '/api/entity/update') beforeWrite();
     let response;
-    try { response = await api(pathname, body, method, { workspaceId: options.workspaceId }); }
+    // The api gets a fourth argument only for a workspace, so every Global call is made as before.
+    try { response = await (options.workspaceId ? api(pathname, body, method, { workspaceId: options.workspaceId }) : api(pathname, body, method)); }
     catch (cause) {
       if (cause instanceof UaError) throw cause;
       throw new UaError('PLATFORM_UNREACHABLE', undefined, { host });
@@ -217,7 +236,7 @@ export function createService({ host, api, callTool, retry = (operation) => oper
   // `workspaceId` is the workspace the record must still be in afterwards, not a
   // move: only the solution record carries one. UnifyApps Headless's other record
   // types stay in Global, so they pass nothing and the header is left off.
-  const update = (record, patchProperties, { workspaceId } = {}) => {
+  const update = (record, patchProperties, { workspaceId: keepIn } = {}) => {
     if (!record?.id || !record.entityType || !Number.isFinite(record.version)) {
       throw new UaError('USAGE', 'A versioned entity record is required.');
     }
@@ -226,7 +245,7 @@ export function createService({ host, api, callTool, retry = (operation) => oper
       // The platform clears the tags of an update that leaves them out, so send the record's own.
       ...(Array.isArray(record.tags) ? { tags: record.tags } : {}),
       properties: propertiesForUpdate(record, patchProperties),
-    }, 'POST', { workspaceId });
+    }, 'POST', keepIn ? { workspaceId: keepIn } : {});
   };
   const search = async (type, col, value) => {
     const records = [], cursors = new Set();
@@ -256,32 +275,26 @@ export function createService({ host, api, callTool, retry = (operation) => oper
     create: (type, properties, options = {}) => (options.direct ? create(type, properties, options) : viaTools.create(type, properties, options)),
     update: async (record, patch, options = {}) => {
       if (options.direct) return update(record, patch, { workspaceId: options.workspaceId });
-      const saved = await viaTools.update(record, patch);
-      return keptInWorkspace(record, saved);
+      return keptInWorkspace(record, await viaTools.update(record, patch));
     },
   } : { get, create, update, search };
 
   /**
    * Put the solution record back in its workspace when the tenant's own write
-   * dropped it.
-   *
-   * `save_solution_record` sends no workspace header, and a header-less write
-   * moves the record to Global — measured on a test tenant, where one memory line
-   * took a solution out of its workspace. Until the tenant's tools keep the
-   * workspace themselves, this reads the answer back and repairs it with the
-   * direct entity API, which does send the header. It runs only for the solution
-   * record of a folder that works in a workspace; everything else UnifyApps
-   * Headless writes belongs in Global and is left alone.
+   * dropped it. A header-less write moves a record to Global (one memory line
+   * took a solution out of its workspace on a test tenant). This reads the
+   * answer back and repairs it with the direct entity API, which sends the
+   * header. It runs only for the solution record of a folder that works in a
+   * workspace; everything else UnifyApps Headless writes belongs in Global and is left alone.
    */
   async function keptInWorkspace(record, saved) {
-    if (!workspaceId || Number(workspaceId) === 0) return saved;
-    if (record?.entityType !== SOLUTION_TYPE) return saved;
+    if (isGlobalWorkspace(workspaceId) || record?.entityType !== SOLUTION_TYPE) return saved;
     if (String(saved?.projectId ?? '') === String(workspaceId)) return saved;
     const current = await get(SOLUTION_TYPE, record.id);
     if (String(current?.projectId ?? '') === String(workspaceId)) return current;
     const repaired = await update(current, {}, { workspaceId });
     if (String(repaired?.projectId ?? '') === String(workspaceId)) return repaired;
-    throw new UaError('WORKSPACE_MISMATCH', undefined, { asset: `The solution ${record.id}`,
+    throw new UaError('WORKSPACE_MISMATCH', { asset: `The solution ${record.id}`,
       assetWorkspace: 'Global', solutionWorkspace: `workspace ${workspaceId}` });
   }
   const readMergeWrite = async (type, id, mergeFn, { attempts = 3 } = {}) => {
@@ -292,7 +305,7 @@ export function createService({ host, api, callTool, retry = (operation) => oper
       try { return await service.update(current, patch); }
       catch (error) {
         // Auth and network failures are not evidence of a stale version.
-        if (['AUTH_EXPIRED', 'PLATFORM_UNREACHABLE'].includes(error.code) || error.operation !== 'update' || !error.status) throw error;
+        if (['AUTH_EXPIRED', 'SIGN_IN_READ_FAILED', 'PLATFORM_UNREACHABLE'].includes(error.code) || error.operation !== 'update' || !error.status) throw error;
         if (attempt === attempts - 1) throw new UaError('VERSION_CONFLICT', 'The record changed while saving. Try again.', { host, id });
       }
     }
@@ -308,6 +321,7 @@ export function withLocalStorage(platform, local) {
     get: (type, id) => pick(type).get(type, id),
     getVersioned: (type, id) => platform.getVersioned(type, id),
     getAppEntities: (...args) => platform.getAppEntities(...args),
+    ...(platform.listPackageApps ? { listPackageApps: (packageId) => platform.listPackageApps(packageId) } : {}),
     create: (type, properties, options) => pick(type).create(type, properties, options),
     update: (record, patch, options) => pick(record?.entityType).update(record, patch, options),
     search: (type, col, value) => pick(type).search(type, col, value),
@@ -330,7 +344,7 @@ export function withMirroredStorage(platform, mirror) {
   return {
     ...platform,
     create: async (type, properties, options) => copy(await platform.create(type, properties, options)),
-    update: async (record, patch) => copy(await platform.update(record, patch)),
+    update: async (record, patch, options) => copy(await platform.update(record, patch, options)),
     readMergeWrite: async (type, id, mergeFn, options) => copy(await platform.readMergeWrite(type, id, mergeFn, options)),
   };
 }

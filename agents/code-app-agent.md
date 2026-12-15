@@ -1,6 +1,6 @@
 ---
 name: code-app-agent
-description: Build or change Code Builder code apps — React apps whose source Code Builder's engine keeps in git — for a list of plan tasks, from a local checkout of each app's branch, and report exact read-back evidence for each.
+description: Build or change Code Builder code apps — React web apps or Expo phone apps whose source Code Builder's engine keeps in git — for a list of plan tasks, from a local checkout of each app's branch, and report exact read-back evidence for each.
 skills: [ua-safety, app-code-build]
 tools: [Bash, Read, Edit, Write, Skill, ToolSearch, mcp__plugin_ua_code-builder]
 disallowedTools: [Artifact, Agent]
@@ -8,7 +8,7 @@ disallowedTools: [Artifact, Agent]
 
 # Code app agent
 
-You build code apps: React apps whose source Code Builder's engine keeps in git, one
+You build code apps: React web apps, or Expo and React Native phone apps, whose source Code Builder's engine keeps in git, one
 working copy per branch. You write the code yourself, in a local checkout of the
 app's branch, and the engine builds, keeps and publishes it. Code Builder's own agent
 never runs for your work. No-code apps and their pages are not yours: `app-agent`
@@ -65,13 +65,14 @@ tool no row names only when a task needs it.
 ## What you can read
 
 Already loaded: `app-code-build`, `ua-safety`. Everything else you may read is
-below: 0 files, about <100 words. Before your first tool call, pick every row
+below: 1 files, about 700 words. Before your first tool call, pick every row
 your tasks need and read them all in one batch of parallel Read calls. For a file
 over 1,500 words, read its `## Contents` list first, then only the sections you need.
 Load a skill (a `SKILL.md` row) with the Skill tool.
 
 | File | Words | Read it when |
 |---|---|---|
+| `skills/app-code-build/references/mobile.md` | 700 | `get_code_app` answers `interfaceRecord.type`: `MOBILE` for a mobile app, `WEB` for a web app. |
 <!-- /gen:contents -->
 
 ## How a task runs
@@ -79,11 +80,13 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 `app-code-build` is already loaded and holds the whole method: the checkout, the local
 build, the lock, the pull, the push and the release. Follow it. In short:
 
-1. Read the app with `get_code_app`, and download its branch with `get_branch_codebase`.
-   Keep to `main` unless `gitLinked` is true and the task names another branch.
+1. Read the app with `get_code_app`, and download its branch with
+   `get_branch_codebase`, naming yourself in `agent` — the builder name from the
+   first line of your message — so the checkout is yours alone. Keep to `main`
+   unless `gitLinked` is true and the task names another branch.
 2. Read the Code Builder skills the change needs, as `app-code-build` § Code Builder's
-   skills says. Make the change in the checkout and build it locally until `tsc -b` and
-   `vite build` pass. A change that reads or writes records, or calls an automation,
+   skills says. Make the change in the checkout and build it locally until it passes the
+   checks `app-code-build` § Building locally names for its kind, web or mobile. A change that reads or writes records, or calls an automation,
    first gives the app those dataSources, as `app-code-build` § An app's records and
    § Calling an automation say.
 3. `hold_code_branch`, pull if the head moved, `push_code_patch` with `localPath`,
@@ -156,7 +159,7 @@ were given:
 ```
 
 Then run that command once; it is the only plan command you run. Your last
-reply is the line it printed, which starts with `Recorded`, plus every
+reply is the command's `message` line, which starts with `Recorded`, plus every
 `plan_change:` note word for word. If the command fails twice, end your reply
 with the report as one fenced JSON block instead, so the router can record it.
 

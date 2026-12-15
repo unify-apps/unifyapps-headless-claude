@@ -4,7 +4,7 @@ One page, one run. Work from the solution folder (where UnifyApps Headless is se
 
 ## 1. Preflight
 
-Run [loop-preflight](../../loop-preflight/SKILL.md) `check`. Read `.nebula/loops/profile.json`. Stop when `app.type` is not `MOBILE`; on a WEB app, say "This is a WEB app. Use /ua:app-fix-loop; its find-issues way in runs the logic check." and stop.
+Run [loop-preflight](../../loop-preflight/SKILL.md) `check`. Read `.nebula/loops/profile.json`. Stop when `app.type` is not `MOBILE`; on a WEB app, say "This is a WEB app. Use /ua:repair-loop <app>; its find-issues way in runs the logic check." and stop.
 
 ## 2. Pin the version
 

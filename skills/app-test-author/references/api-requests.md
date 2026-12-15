@@ -11,6 +11,7 @@ Loaded the moment a scenario, or the person's own prompt, describes a step that 
 - Saving a value from the reply, in the SAME step
 - Reusing a saved value anywhere later
 - Verifying a saved value — the `stored_value` assertion
+- Asserting an exact HTTP status — `expectStatus`
 - What never to author
 - Worked example
 
@@ -40,6 +41,7 @@ A command the tool refuses comes back `isError: true` (not curl, no URL, an opti
   "value": "/api/v1/apps", // required — the address; see Address resolution
   "headers": [{ "key": "X-Trace-Id", "value": "<<var>>" }], // optional, ordered
   "body": "{\"name\": \"<<var>>\"}",  // optional — JSON text, a STRING, never an object
+  "expectStatus": 401,     // optional — the exact status the call must answer with (Asserting an exact HTTP status)
   "saves": [{ "into": "appId", "path": "entity.id" }],      // optional
   "user": "u_reviewer"     // optional, exactly like every other step (multi-user.md)
 }
@@ -111,12 +113,28 @@ To check a saved value, author a **separate `assert` step** after it — the sam
 - The comparison is always exact text equality — there is no `match` option on this assertion.
 - Needs no `element`: it is page-level, like `url` or `text_on_page`.
 
+## Asserting an exact HTTP status — `expectStatus`
+
+A scenario that is itself about a call being **refused** — a 401 with no session, a 403 for a role that may not do this, a 409 on a second create — authors `expectStatus` on the `api_request` step, an integer 100–599:
+
+```jsonc
+{ "action": "api_request", "method": "GET", "value": "/api/v1/apps/<<appId>>",
+  "expectStatus": 403,
+  "saves": [{ "into": "reason", "path": "message" }] }
+```
+
+- **Set** → the step passes only when the reply's status is exactly that number, error statuses included, and the step's label reads `, expecting 403`. Any other status fails the step naming both: `returned 200, expected 403: <body[:300]>`.
+- **Unset** → unchanged: any 2xx passes and any non-2xx fails the step, full stop. Leave it out for a call the scenario expects to succeed.
+- **A match still returns the reply**, so `saves` reads the ERROR body exactly as it reads a success body (`path` into the parsed JSON, or the whole body as text) and a following `stored_value` assertion checks the saved field — that is how an error reply's own message is verified.
+- It asserts the status only. A status the scenario does not name is still a failure, and no header (`www-authenticate` included) can be asserted: the failure message quotes it, nothing saves it.
+
+**Never set it to make a red pass.** `expectStatus` states a status the scenario's own description says the call answers with; a step the scenario expects to succeed and which answers 403 is a finding, not a step to re-aim. The first-run engine ignores the field until the environment's Test Studio kit carries it — an authored `expectStatus` on a tenant whose kit predates it changes nothing there, and the step fails as it did before.
+
 ## What never to author
 
-Three fields were tried on the platform side and removed. Authoring any of them is a defect, not a stricter check:
+Two fields were tried on the platform side and removed. Authoring either is a defect, not a stricter check:
 
-- **`expectStatus`** — there is no way to mark a non-2xx response as expected. Any non-2xx response **always fails the step**, full stop. A scenario that needs to assert a call fails is out of scope today: report it rather than inventing a field.
-- **`saves[].target: "status"`** — the status code cannot be saved.
+- **`saves[].target: "status"`** — the status code cannot be saved; assert it with `expectStatus` instead.
 - **`checks`** on the `api_request` step itself — a response-body assertion belongs after the step, as a `stored_value` assertion on the value you `saves`, never as an inline `checks` list.
 
 ## Worked example

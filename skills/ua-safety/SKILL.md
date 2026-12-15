@@ -115,8 +115,8 @@ The UnifyApps Headless guard refuses a builder only these:
   `tenant-fetch`, `tenant-mcp`, `solution-mcp`, `platform-call`,
   `tool-calls`, `ua-tenant` or `/llm-tools/mcp`), even to read it or to write
   the name into a note: a builder reaches the tenant only through its MCP tools.
-- A write outside the working folder and the system temp folder, or to `.claude`, `.git`, `CLAUDE.md`,
-  `package.json`, shell startup files or other files that run code later, by
+- A write outside the working folder and the system temp folder, or to `.claude`, `.unifyapps`, `.git`,
+  `CLAUDE.md`, `AGENTS.md`, `package.json`, shell startup files or other files that run code later, by
   Write, Edit or a shell write. One exception: a code app's own `package.json`
   inside the app's checkout in the working folder, which is the app's source and
   is built on Code Builder's engine, not run here.

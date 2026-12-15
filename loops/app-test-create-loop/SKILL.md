@@ -1,6 +1,7 @@
 ---
 name: app-test-create-loop
-description: Authors every in-scope UI test case of one UnifyApps app with no person in the loop between kickoff and the final report — the person answers a short run contract once, every test user is signed in once, then the scenarios are planned, handed to test-author-agent helpers several at once, gated and saved into Test Studio, with stalls recovered from the run file and a separate evaluator agent closing the run. It reuses app-test-author's rules and helpers unchanged; it changes when the person is consulted, not how a case is authored. The person starts it by typing the slash command with the app's URL, or `resume` to pick a stopped run back up.
+description: Authors every in-scope UI test case of one UnifyApps app with no person in the loop between kickoff and the final report — the person answers a short run contract once, every test user is signed in once, then the scenarios are planned, handed to test-author-agent helpers several at once, gated and saved into Test Studio, with stalls recovered from the run file and a separate evaluator agent closing the run. It reuses app-test-author's rules and helpers unchanged; it changes when the person is consulted, not how a case is authored. Use when the build test loop (from /ua:test-loop build) hands it an app's URL, or the person asks to author a walk's scenarios or to resume a stopped run.
+user-invocable: false
 ---
 
 # Create loop — every case, one kickoff
@@ -17,14 +18,16 @@ is decided by a helper's proposal.
 
 ## Where it runs
 
-In the main Claude session, by command:
+In the main session, loaded with the Skill tool in one of these forms. A
+person reaches it through `/ua:test-loop build <app>`, or says "resume the test
+create loop".
 
-- `/ua:app-test-create-loop for <app URL>` — a new run for that app.
+- `ua:app-test-create-loop for <app URL>` — a new run for that app.
   The URL is the app's platform screen URL or its deployed URL, resolved as
   `app-test-author`'s _Resolve the target_ says. A platform URL with no
   `/interfaces/` segment is a test of the platform itself: the subject is
   settled, and you never ask for an app URL.
-- `/ua:app-test-create-loop resume [<firing id>]` — picks up the newest
+- `ua:app-test-create-loop resume [<firing id>]` — picks up the newest
   unfinished run of the folder, or the one named, from its run file
   (`references/stalls.md`, _Resume_). It asks nothing.
 
@@ -81,8 +84,10 @@ of the app.
 
 Six stages. The person is present for the first only. At the end of each
 stage, and at every watch tick that changes a case's state, say one line
-to the person in chat: the stage or tick, and the counts per state
-(`Plan: 23 cases, 4 parked`; `Tick: 2 saved, 3 authoring, 18 queued`). A
+to the person in chat: the stage or tick, the counts per state, and the
+time left, `runBudget.minutes` less the minutes since `kickoffEndedAt` in
+`run.json` (`Plan: 23 cases, 4 parked · 120 min left`; `Tick: 2 saved,
+3 authoring, 18 queued · 41 min left`). A
 statement, never a question.
 
 ### 1. Kickoff
@@ -125,8 +130,8 @@ statement, never a question.
    `scenarios` empty, `kickoffEndedAt` the time of that write, and this
    session in `sessions` with its transcript path. Then tell the person
    in one message: the firing id, the folder, how many users are signed
-   in, that the run goes on alone, and that it resumes with
-   `/ua:app-test-create-loop resume`.
+   in, that the run goes on alone, and that they resume it by saying
+   "resume the test create loop".
 
 From this point on: no AskUserQuestion, no question in text to the
 person, and no request that they do anything in a browser or elsewhere.
@@ -135,7 +140,8 @@ Each such moment is a policy (`references/policies.md`) or a parked case.
 ### 2. Plan
 
 1. **The case source**, from the contract: a file (Excel, CSV, a document,
-   or the `scenarios.md` a discover loop wrote) is read as
+   the `scenarios.md` a discover loop wrote, or the `scenarios.json` a
+   migrate loop wrote) is read as
    `parallel-authoring.md`, _Scenarios from another source_, says, steps 1
    to 3 and 5; a Google Sheet link, the review sheet a discover loop shared,
    as its _A review sheet from the survey loop_ says, so approved rows are
@@ -154,7 +160,12 @@ Each such moment is a policy (`references/policies.md`) or a parked case.
    and ids only, with `jq`. A planned case whose title or source name
    matches an existing case is a duplicate (`policies.md`, rule 3):
    `parked` `policy exclusion: duplicate`; nothing is deleted.
-3. **Scope.** Apply the contract's scope and priorities. Every candidate
+3. **Scope.** Apply the contract's scope and priorities. A scenario that
+   cannot fit the platform's 300-second case limit (`app-test-author`'s
+   `durability.md`, _The budget_), or whose control has no stable element
+   to act on, is parked here, before any helper authors it, as `capability
+   missing: not expressible: exceeds the run time budget` or `capability
+   missing: no stable element`. Every candidate
    the scope or a policy excludes, and every one that needs a real file
    none is listed for, data the test cannot create, or an extension build,
    is `parked` here with that reason and its evidence: an entry in
@@ -308,4 +319,4 @@ hold the rest.
 
 ## Self-review
 
-Before the closing summary, the loop orchestrator's shared self-review rules (its self-review reference): `node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/loop-orchestrator/scripts/loops.mjs" signals finish --run <firing folder> --json`, `<firing folder>/self-review.md` (what in this loop's text, scripts or tools made the run slower or wrong, from the run's files), each record it says is due named in the summary with an offer of `/ua:give-feedback` (nothing is sent unless the person runs it), and the summary's last line, `Loop review: …`. The same command's `signals add` records a signal during the run.
+Before the closing summary, the shared [self-review](../../loop-kit/rules/self-review.md) rules: `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/loops.mjs" signals finish --run <firing folder> --json`, `<firing folder>/self-review.md` (what in this loop's text, scripts or tools made the run slower or wrong, from the run's files), each record it says is due named in the summary with an offer of `/ua:give-feedback` (nothing is sent unless the person runs it), and the summary's last line, `Loop review: …`. The same command's `signals add` records a signal during the run.

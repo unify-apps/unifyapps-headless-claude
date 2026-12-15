@@ -20,9 +20,10 @@ export function normalizeMode(mode) {
 }
 // What the person is asked when nothing in the ask says what it is about.
 // What Claude says an ask is about, from the front doors' table (references/which-loop.md). With a kind,
-// the router reads no hint words: it finds the named thing in the cache and names the loop.
+// the router finds the named thing in the cache and names the loop. It reads the hint words in one case only:
+// a build of an app in a solution with no app, where a web or mobile word picks the new-app loop.
 export const KINDS = Object.freeze(['app', 'automation', 'ai-agent', 'content', 'object', 'unknown']);
-export const ASK_OPTIONS = Object.freeze(['web-app', 'native-app', 'ai-agent', 'automation']);
+export const ASK_OPTIONS = Object.freeze(['web-app', 'native-app', 'ai-agent', 'automation', 'object']);
 
 // A ticket number never starts with 0, so a test case id such as TC-01 is not a ticket.
 const TICKET = /\b([A-Z][A-Z0-9]{1,9}-[1-9]\d{0,5})\b/u;
@@ -30,7 +31,9 @@ const FIGMA = /https?:\/\/(?:www\.)?figma\.com\/(?:design|file|proto|board|make)
 const APP_URL = /\/(?:interfaces|apps)\/([A-Za-z0-9_-]{6,})|\/agent-api\/preview\/b\/([A-Za-z0-9_-]{6,})/u;
 const AGENT_URL = /\/(?:ai-agents?|agents)\/([A-Za-z0-9_-]{6,})/u;
 const AUTOMATION_URL = /\/(?:automations?|workflows?)\/([A-Za-z0-9_-]{6,})/u;
+const OBJECT_URL = /\/objects?\/([A-Za-z0-9_-]{3,})/u;
 const ENTITY_ID = /^e_[0-9a-f]{24}$/u;
+const FILE_PATH = /(?:^|\s)@?(?:~|\.{1,2})?\/[^\s]+/gu;
 
 // Words that say what a new thing is, when no entity is named. Each list is tried as whole words.
 const HINTS = Object.freeze({
@@ -44,7 +47,7 @@ const HINTS = Object.freeze({
 const TEST_AUTOMATION = /\b(?:automation test(?:ing|s)?|test automation|automated tests?|automate (?:the |these |all )?(?:test )?cases)\b/giu;
 // An AI agent's own parts. They beat a screen word: "instructions for the copilot agent so it knows every page".
 const AGENT_PARTS = /\b(?:instructions|system prompt|persona|knowledge base|guardrails)\b[^.]{0,40}\b(?:agents?|copilots?|assistants?|bots?)\b|\b(?:agents?|copilots?|assistants?|bots?)(?:'s)?\s+(?:instructions|system prompt|persona|knowledge base|guardrails)\b/iu;
-// A deck or a video is content-loop's, whatever app or page it shows.
+// A deck or a video is not this plugin's work, whatever app or page it shows: it is told apart so no app loop takes it.
 const CONTENT = /\b(?:decks?|presentations?|pitch|pptx?|powerpoint|keynote|\d+ slides)\b|\b(?:demo|walkthrough|explainer|product|promo|intro) videos?\b|\bvideos? (?:of|about|for|like|from|with)\b|\bmake (?:a |the |an? )?(?:full |short |new )?videos?\b/iu;
 
 // Words that say the ask is about a screen of an app: a page and what sits on it. They beat a single
@@ -53,6 +56,13 @@ const SCREEN = /\b(?:pages?|screens?|tables?|columns?|buttons?|labels?|filters?|
 const OBJECT = /\bobjects?\b/iu;
 // Words that say the ask changes an object itself, so it stays the object's even beside an automation word.
 const FIELDS = /\b(?:fields?|records?|rows?|picklists?|columns? of)\b/iu;
+// Kind `object` also covers what no loop builds (which-loop.md): a connector, an environment variable, a team or a
+// role. object-build-loop changes only the data model, so such an ask, with no object or field word, gets no loop.
+const NOT_DATA = /\b(?:connectors?|environment variables?|env vars?|roles?|teams?)\b/iu;
+const NO_LOOP_FOR_ADMIN = 'no loop builds this (a connector, an environment variable, a team or a role): ask for it in chat, and fde-agent builds it';
+// A mobile code app (Expo, React Native) has no loops: the native loops build no-code mobile apps on devices.
+const NO_LOOP_FOR_MOBILE_CODE = 'no loop builds a mobile code app: ask for the change in chat, and code-app-agent builds it';
+const MOBILE_CODE_WORDS = /\b(?:expo|react native|code app)\b/iu;
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 /** Pure: whether a cached name sits in the text as whole words. Names under 3 letters never match. */
 const namedIn = (text, name) => typeof name === 'string' && name.trim().length >= 3
@@ -74,7 +84,8 @@ function hintsIn(text) {
 export function classifyRef(text) {
   const raw = String(text ?? '').trim();
   if (!raw) return { refKind: 'empty', value: null, hint: null };
-  const ticket = TICKET.exec(raw);
+  // A file the ask attaches (@/path/to/file.csv) or names by path is not a ticket, whatever its folders are called.
+  const ticket = TICKET.exec(raw.replace(FILE_PATH, ' '));
   // Test case ids are not tickets: "automate cases TC-01 to TC-12".
   if (ticket && !/\bcases?\b[^.]{0,30}$/iu.test(raw.slice(0, ticket.index))) return { refKind: 'ticket', value: ticket[1], hint: hintOf(raw) };
   const figma = FIGMA.exec(raw);
@@ -85,6 +96,8 @@ export function classifyRef(text) {
   if (agent) return { refKind: 'agent', value: agent[1], hint: null };
   const automation = AUTOMATION_URL.exec(raw);
   if (automation) return { refKind: 'automation', value: automation[1], hint: null };
+  const object = OBJECT_URL.exec(raw);
+  if (object) return { refKind: 'object', value: object[1], hint: hintOf(raw) };
   if (ENTITY_ID.test(raw)) return { refKind: 'id', value: raw, hint: null };
   return { refKind: 'words', value: raw, hint: hintOf(raw) };
 }
@@ -92,7 +105,9 @@ export function classifyRef(text) {
 const APP_TARGET = (app) => {
   const platform = platformOf(app?.type);
   if (!platform) return null;
-  return platform === 'MOBILE' ? 'native-app' : kindOf(app?.mode) === 'code' ? 'code-app' : 'web-app';
+  const isCode = kindOf(app?.mode) === 'code';
+  if (platform === 'MOBILE') return isCode ? 'mobile-code-app' : 'native-app';
+  return isCode ? 'code-app' : 'web-app';
 };
 
 // One family of specific loops per target: the prefix, the verbs it has, and whether scope on a thing that
@@ -109,8 +124,8 @@ const FAMILIES = Object.freeze({
 });
 const NO_LOOP = Object.freeze({
   'native-app': { test: 'a mobile app has no test loops: its build and fix loops prove every page on a simulator' },
-  'ai-agent': { review: 'an AI agent has no critic loop: its experiment scorecard is the review (/ua:ai-agent-run-test-loop)' },
-  automation: { test: 'an automation has no test loops: its build and fix loops prove every acceptance line with a test run', review: 'an automation has no critic loop: its best-practice report is read in /ua:automation-fix-loop' },
+  'ai-agent': { review: 'an AI agent has no critic loop: its experiment scorecard is the review (/ua:test-loop run <agent>)' },
+  automation: { test: 'an automation has no test loops: its build and fix loops prove every acceptance line with a test run', review: 'an automation has no critic loop: its best-practice report is read in /ua:repair-loop <automation>' },
 });
 
 /**
@@ -126,8 +141,15 @@ export function commandFor(verb, target, { mode: rawMode = null, existing = fals
   // A ticket in a test run names a fix to verify: the signoff loop re-runs the cases the ticket holds.
   if (target === 'ticket' && verb === 'test' && mode === 'run') return { command: 'app-test-signoff-loop', reason: null };
   if (target === 'ticket') return { command: null, reason: 'read the ticket and name the thing it is about, then run target again with it' };
-  if (target === 'content') return { command: 'content-loop', reason: null };
-  if (target === 'object') return { command: null, reason: 'no loop builds an object yet: build it directly, through fde-agent' };
+  if (target === 'content') return { command: null, reason: 'UnifyApps Headless does not make decks, presentations or videos' };
+  // An object's own loop for each verb it has: a build is object-build-loop, a fix (wrong rows, a field that refuses a
+  // value) object-fix-loop, each a piece the front door gives it.
+  if (target === 'object') {
+    return verb === 'build' || verb === 'fix'
+      ? { command: verb === 'build' ? 'object-build-loop' : 'object-fix-loop', reason: null }
+      : { command: null, reason: `no ${verb} loop for an object: /ua:build-loop changes the data model or loads rows, /ua:repair-loop fixes wrong rows or a field` };
+  }
+  if (target === 'mobile-code-app') return { command: null, reason: NO_LOOP_FOR_MOBILE_CODE };
   const family = FAMILIES[target];
   if (!family) return { command: null, reason: 'unknown target: ask the person what it is about' };
   if (!family.verbs.includes(verb)) return { command: null, reason: NO_LOOP[target]?.[verb] ?? `no ${verb} loop for ${target}` };
@@ -149,6 +171,8 @@ export function decideTarget({ ref, verb, mode: rawMode = null, whole = false, l
   const base = { ref: sorted.value ?? String(ref ?? '').trim(), refKind: sorted.refKind, verb, mode, hint: sorted.hint, target: null, id: null, name: null, kind: null, existing: false, command: null, reason: null, ask: null };
   const done = (fields) => {
     const out = { ...base, ...fields };
+    const words = String(ref ?? '');
+    if (out.target === 'object' && !out.reason && NOT_DATA.test(words) && !OBJECT.test(words) && !FIELDS.test(words)) out.reason = NO_LOOP_FOR_ADMIN;
     if (!out.command && !out.reason) {
       const pick = commandFor(verb, out.target, { mode, existing: out.existing, whole });
       out.command = pick.command;
@@ -176,8 +200,16 @@ export function decideTarget({ ref, verb, mode: rawMode = null, whole = false, l
     case 'app': { const app = lookups.app(sorted.value); return app ? fromApp(app) : done({ target: 'unknown', ask: [...ASK_OPTIONS], reason: `app ${sorted.value} is not in the cache: run solution refresh, or name the app` }); }
     case 'agent': { const agent = lookups.agent(sorted.value); return agent ? fromAgent(agent) : done({ target: 'ai-agent', existing: false }); }
     case 'automation': { const wf = lookups.automation(sorted.value); return wf ? fromAutomation(wf) : done({ target: 'automation', existing: false }); }
+    case 'object': {
+      // An automation or an agent built on an object is that automation or agent: "<object link> build automation for this".
+      if (kind && kind !== 'object') return byKind({ kind, text: String(ref ?? '').trim(), verb, appName, isNew, platform, lookups, done, fromApp, fromAgent, fromAutomation });
+      if (!kind && (sorted.hint === 'automation' || sorted.hint === 'ai-agent') && !FIELDS.test(String(ref ?? ''))) return done({ target: sorted.hint, existing: false });
+      // An object link keeps its id, found in the cache or not: the loop reads the object live either way.
+      const cachedObject = (lookups.names?.()?.objects ?? []).find((entry) => String(entry.id).toLowerCase() === sorted.value.toLowerCase());
+      return done({ target: 'object', id: cachedObject?.id ?? sorted.value, name: cachedObject?.name ?? null, existing: true });
+    }
     default: {
-      if (kind) return byKind({ kind, text: sorted.value, appName, isNew, platform, lookups, done, fromApp, fromAgent, fromAutomation });
+      if (kind) return byKind({ kind, text: sorted.value, verb, appName, isNew, platform, lookups, done, fromApp, fromAgent, fromAutomation });
       if (CONTENT.test(sorted.value)) return done({ target: 'content' });
       const app = lookups.app(sorted.value);
       if (app) return fromApp(app);
@@ -209,10 +241,11 @@ export function decideTarget({ ref, verb, mode: rawMode = null, whole = false, l
 /**
  * The kind Claude gave, settled against the cache. An app is the one named with --app, a new one with --new
  * (on --platform web or mobile), else the one app named in the ask or holding a page named in it, else the
- * solution's only app; an agent or automation is the one of that kind named in the ask, else a new one. When
+ * solution's only app, else, for a build in a solution with no app whose words say web or mobile, a new one on
+ * that platform; an agent or automation is the one of that kind named in the ask, else a new one. When
  * the ask names an agent or automation of another kind, `check` says so, for Claude to read before it hands over.
  */
-function byKind({ kind, text, appName, isNew, platform, lookups, done, fromApp, fromAgent, fromAutomation }) {
+function byKind({ kind, text, verb, appName, isNew, platform, lookups, done, fromApp, fromAgent, fromAutomation }) {
   const cached = lookups.names?.() ?? null;
   const names = cached ? namedThings(text, cached) : { apps: [], pageApps: [], agents: [], automations: [], objects: [] };
   const other = kind === 'content' ? null : [['ai-agent', names.agents], ['automation', names.automations]]
@@ -234,7 +267,10 @@ function byKind({ kind, text, appName, isNew, platform, lookups, done, fromApp, 
       return withCheck(done({ target: kind, existing: false }));
     }
     default: {
-      if (isNew) return done({ target: platform === 'mobile' ? 'native-app' : 'web-app', existing: false });
+      if (isNew && platform === 'mobile') {
+        return done({ target: MOBILE_CODE_WORDS.test(text) ? 'mobile-code-app' : 'native-app', existing: false });
+      }
+      if (isNew) return done({ target: 'web-app', existing: false });
       if (appName) {
         const app = lookups.app(appName);
         return app ? withCheck(fromApp(app)) : ask(`no cached app is named "${appName}": run solution refresh, or ask the person which app`);
@@ -242,7 +278,17 @@ function byKind({ kind, text, appName, isNew, platform, lookups, done, fromApp, 
       const apps = cached?.apps ?? [];
       const pick = names.apps.length === 1 ? names.apps[0] : names.pageApps.length === 1 ? names.pageApps[0] : apps.length === 1 ? apps[0] : null;
       if (pick) return withCheck(fromApp(lookups.app(pick.id) ?? pick));
-      return ask(apps.length ? `the solution has ${apps.length} apps and the ask does not say which: ask the person` : 'no app is cached: run solution refresh, or ask the person');
+      // A solution with no app yet, asked to build a web or mobile one, gets that platform's new-app loop:
+      // the app cannot exist, so there is nothing to ask. Only the web and mobile words count, since --kind app
+      // already says what it is: "a mobile app for field agents" is not made unclear by "agents".
+      // No cache at all is not an empty solution, so it still asks.
+      const platforms = hintsIn(text).filter((platformHint) => platformHint === 'web-app' || platformHint === 'native-app');
+      if (cached && !apps.length && verb === 'build' && platforms.length === 1) {
+        const mobileCode = platforms[0] === 'native-app' && MOBILE_CODE_WORDS.test(text);
+        return done({ target: mobileCode ? 'mobile-code-app' : platforms[0], existing: false });
+      }
+      if (apps.length) return ask(`the solution has ${apps.length} apps and the ask does not say which: ask the person`);
+      return ask(cached ? 'the solution has no app yet: pass --new --platform web|mobile, or ask the person which' : 'no app is cached: run solution refresh, or ask the person');
     }
   }
 }
@@ -302,7 +348,7 @@ export function renderTarget(t) {
   const what = t.target === 'code-app' ? 'web-app (code app)' : t.target;
   // A test loop's own word for the mode (an agent's loops say design and automate), else the mode as asked.
   const stage = t.mode ? (/-([a-z]+)-test-loop$/u.exec(t.command ?? '')?.[1] ?? t.mode) : null;
-  const run = t.command ? ` → /ua:${t.command}${stage ? ` (${stage})` : ''}` : t.reason ? ` → ${t.reason}` : '';
+  const run = t.command ? ` → ua:${t.command}${stage ? ` (${stage})` : ''}` : t.reason ? ` → ${t.reason}` : '';
   return `${who}${what}${run}`;
 }
 

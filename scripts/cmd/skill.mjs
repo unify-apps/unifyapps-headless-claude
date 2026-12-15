@@ -12,6 +12,7 @@ import { projectsRoot, sessionDigest } from '../transcript/session-digest.mjs';
 import { SKILL_ENTITY, publishSkill } from '../platform/skills.mjs';
 import { makeApi, makeDownload } from '../platform/ua-tenant.mjs';
 import { callTenantTool } from '../platform/tenant-mcp.mjs';
+import { clientHost, UNIFYAPPS_HOST } from '../lib/client-host.mjs';
 
 const SESSIONS_MAX = 5;
 
@@ -33,6 +34,7 @@ export function transcriptFor(token, { root = projectsRoot() } = {}) {
 }
 
 function sessions(args, ctx) {
+  if (clientHost() === UNIFYAPPS_HOST) throw new UaError('USAGE', 'skill sessions reads Claude Code sessions, and the UnifyApps app has none.');
   const tokens = args.length ? args : [ctx.sessionId];
   if (tokens.length > SESSIONS_MAX) throw new UaError('USAGE', `Give at most ${SESSIONS_MAX} sessions at once.`);
   const out = path.join(sessionHome(ctx.home, ctx.sessionId), 'identify-loops');

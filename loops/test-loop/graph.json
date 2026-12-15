@@ -1,0 +1,20 @@
+{
+  "loop": "test-loop",
+  "frontDoor": true,
+  "about": "The steps of a whole test run, in one of three modes: discover writes and reviews the cases, build turns the approved cases into something that runs, run executes them and reports. The front door finds what the ask is about and gives it to that thing's own test loop for the mode, as a piece that walks its own steps, or hands the run to that loop while it has no steps of its own yet. It writes, automates and runs nothing itself.",
+  "builds": [],
+  "ways": {
+    "discover": "write and review the test cases of an app or an AI agent, from its PRD (with --walk on a web app, from a walk of the live app too)",
+    "build": "turn the approved cases into tests that run: Test Studio for a web app, Mobilewright for a mobile app, an evaluation for an AI agent",
+    "run": "run the tests and write the report, or, on a ticket, run the cases the ticket names to verify its fix"
+  },
+  "nodes": [
+    { "id": "start", "howto": "front-door/start.md", "does": "the run folder, the start check and the copy of the solution: the part every piece's start shares", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["intake"] },
+    { "id": "intake", "howto": "front-door/intake.md", "does": "the requirement: the mode, what is tested and what done looks like, asked only until they are clear", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "howto": "nodes/scope.md", "does": "the mode, the thing the ask is about and the test loop the router names for it: a piece when that loop has steps of its own, else the run handed to it", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["drafts"] },
+    { "id": "drafts", "kind": "pieces", "pieces": "before-yes", "does": "each piece's own steps before its approve: the cases read, written and reviewed, or what the run will build or run read and picked", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "front-door/approve.md", "does": "each piece that saves a plan saves and starts it; a piece that saves none says why; one question for every piece only when the person asked to see the plans first", "group": "shared", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["builds"] },
+    { "id": "builds", "kind": "pieces", "pieces": "after-yes", "does": "each piece's steps after its approve: the tests authored into Test Studio, an evaluation or a suite, or a run started, followed to its end and reported", "group": "work", "phase": "after-yes", "runs": "background", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "front-door/finish.md", "does": "the finish gate, the closing summary from every piece's lines and its links first, one line offering the cleanup of any test rows (run only when the person asks), then the self-review", "group": "shared", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

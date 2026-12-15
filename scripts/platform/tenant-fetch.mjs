@@ -2,9 +2,9 @@
 // goes to that tenant's host, or to a subdomain of it when the caller names a
 // base on one (the MCP service), and nowhere else.
 //
-// Whether a tenant serves these tools at all is decided server-side, by the
-// `enable_nebula_tools` tenant flag on its MCP routes. This file sends whatever
-// it is asked to send.
+// Whether a tenant serves these tools at all is decided server-side: the
+// tenant's NEBULA_MCP_TOOLS module gates the llm-tools MCP routes. This file
+// sends whatever it is asked to send.
 import fs from 'node:fs';
 import tls from 'node:tls';
 import { normalizeTenant, UaError } from '../lib/contracts.mjs';

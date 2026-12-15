@@ -48,6 +48,7 @@ export const AGENTS_BY_KIND = Object.freeze({
   connector: 'fde-agent',
   governance: 'fde-agent',
   graph: 'graph-agent',
+  pipeline: 'data-agent',
   manual: 'user',
 });
 

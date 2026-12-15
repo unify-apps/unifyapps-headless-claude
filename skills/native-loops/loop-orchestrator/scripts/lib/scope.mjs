@@ -227,7 +227,7 @@ export function renderTickets({ plan, prdText, prdVersion, appName, appId = null
       ['Automations and AI agents', bullets(view.automations.map(escapeMd))],
       ['Depends on', bullets(ticket.depends.map(link))],
       ['Out of scope', bullets(view.outOfScope.map(escapeMd))],
-      ['Build it', `In a new UnifyApps Headless session, run \`/ua:native-build-loop\` with this ticket's link and its goal. The PRD it comes from: \`prd get ${app ?? '<app>'} --version ${prdVersion}\`.`],
+      ['Build it', `In a new UnifyApps Headless session, run \`/ua:build-loop\` with this ticket's link and its goal. The PRD it comes from: \`prd get ${app ?? '<app>'} --version ${prdVersion}\`.`],
     ].filter(([, body]) => body && body.trim());
     const body = [
       ...sections.map(([title, text]) => `# ${title}\n\n${text}`),

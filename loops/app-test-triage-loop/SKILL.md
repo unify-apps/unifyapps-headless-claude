@@ -1,6 +1,7 @@
 ---
 name: app-test-triage-loop
-description: "Analyses the failed test cases of one Test Studio run for a UnifyApps app — classifies every red by rule from its stored evidence, groups the ones that share a cause, tags each case against its own history, reads the step screenshot and re-runs once only for the reds the rules could not decide, and writes one verdict per red with its route (heal loop, update run, app bug, environment, flaky) into a local ledger and a per-group report. With `--heal` it chains the heal loop and then the ticket loop, and every firing ends with one status document: each red's standing and next step, every ticket raised or commented with its assignee, and the reds grouped by root cause. A separate judge agent closes every firing. The person starts it by typing the slash command with a run id, a run URL, or the name of a suite or plan to run now."
+description: "Analyses the failed test cases of one Test Studio run for a UnifyApps app — classifies every red by rule from its stored evidence, groups the ones that share a cause, tags each case against its own history, reads the step screenshot and re-runs once only for the reds the rules could not decide, and writes one verdict per red with its route (heal loop, update run, app bug, environment, flaky) into a local ledger and a per-group report. With `--heal` it chains the heal loop and then the ticket loop, and every firing ends with one status document: each red's standing and next step, every ticket raised or commented with its assignee, and the reds grouped by root cause. A separate judge agent closes every firing. Use when the run test loop (from /ua:test-loop run) hands it a suite or plan to run now, the signoff loop hands it a run id, or the person asks to triage a run id or run URL."
+user-invocable: false
 ---
 
 # Analyse a run — one verdict per red
@@ -15,8 +16,10 @@ this loop: no case, element, suite or plan changes.
 
 ## Where it runs
 
-In the main Claude session, by command: `/ua:app-test-triage-loop [<run>]
-[for <app URL>] [--heal] [--firing <id>]`. `<run>` is one of:
+In the main session, loaded with the Skill tool as `ua:app-test-triage-loop [<run>]
+[for <app URL>] [--heal] [--firing <id>]`. A person reaches it through
+`/ua:test-loop run <app> [suite or plan]`, or asks in words to triage a run.
+`<run>` is one of:
 
 - a run id or an execution id from Test Studio's run history;
 - a URL whose last path segment is such an id;
@@ -211,7 +214,7 @@ statement, never a question, and nothing else between steps.
      heading. Then eight sections always present and `none`
      when empty: **Healed** (what the
      chained heal loop re-pointed, from its ledger rows of this firing, and
-     which locator reds still wait for it, with the command), **App bugs**
+     which locator reds still wait for it, with what to ask), **App bugs**
      (the test did what its steps say and the app answered differently:
      each entry's Expected and Observed, from the assertion's own text, its
      evidence, video offset and re-run), **Test defects** by kind with the
@@ -229,18 +232,20 @@ statement, never a question, and nothing else between steps.
    - One more row records the firing: `executionId: "firing:<firing id>"`,
      `firingId`, `runId`, `mode`, `counts` per route, `sharedCause`.
 8. **Judge.** Dispatch one fresh agent (`Agent(subagent_type:
-   "general-purpose")`) that has seen none of this session. Give it only the
-   exit condition below, verbatim, and the paths of `evidence.json`,
-   `classified.json`, `tags.json`, the ledger, the report, and this
-   session's transcript:
+   "general-purpose", model: "sonnet")`) that has seen none of this
+   session. Give it only the exit condition below, verbatim, and the paths
+   of `evidence.json`, `classified.json`, `tags.json`, the ledger, the
+   report, and this session's transcript:
    `~/.claude/projects/<the working folder's real path, every character
    other than a letter, a digit or - replaced by ->/$CLAUDE_CODE_SESSION_ID.jsonl`,
    found with the `ls` command `app-test-create-loop/references/stalls.md`,
-   _The run file_, gives, so the path handed over is one that exists. It answers `met` or `not
-   met` with a reason per clause. On `not met`, fix what it names and judge
-   again, at most two more rounds, then report the open clause as it
-   stands. Write its answer as the row `executionId: "judge:<firing id>"`
-   before anything else. The firing is not over until that row exists.
+   _The run file_, gives, so the path handed over is one that exists. It
+   answers `met` or `not met` with a reason per clause. On `not met`, fix
+   what it names and judge again with a fresh agent of the same form,
+   `model: "sonnet"` included, at most two more rounds, then report the
+   open clause as it stands. Write its answer as the row
+   `executionId: "judge:<firing id>"` before anything else. The firing is
+   not over until that row exists.
 
    > Exit condition: every failed case execution of the run has exactly one
    > `analyse-run` ledger row in this firing, with a class, a route and a
@@ -260,9 +265,8 @@ statement, never a question, and nothing else between steps.
    pull request: the heal loop's intake and the ticket check set it aside,
    and the report and the status say so. When every red ran on a branch
    preview, go to step 11. Otherwise, with `--heal`, or when the person asked for it in
-   the command, start
-   `/ua:app-test-heal-loop --from <firing id> --firing <firing id> for
-   <app URL>`: the heal firing shares this
+   the command, load `ua:app-test-heal-loop` with the Skill tool and follow it, with
+   `--from <firing id> --firing <firing id> for <app URL>`: the heal firing shares this
    firing's id and folder, so the report, the tickets and the status
    below find its rows. It takes this firing's reds from the ledger
    (`loop.mjs intake --ledger`), every class but `infra` and `auth`, and
@@ -279,8 +283,8 @@ statement, never a question, and nothing else between steps.
    step each.
 10. **Tickets.** When the firing, after the heal, holds an `App bug`, a
     `Product question` or an `AI dependency`, and the command did not say
-    `--no-tickets`, start `/ua:app-test-ticket-loop --from <firing id>
-    for <app URL>`. It runs after this firing's judge and the heal's have
+    `--no-tickets`, load `ua:app-test-ticket-loop` with the Skill tool and
+    follow it, with `--from <firing id> for <app URL>`. It runs after this firing's judge and the heal's have
     passed, and asks the run's one question then: which of the proposed
     tickets to file. It files one ticket per root cause, assigned to the
     area's owner from the tickets contract, comments on the tickets that
@@ -354,4 +358,4 @@ still runs with these limits, named in the report's first lines:
 
 ## Self-review
 
-Before the closing summary, the loop orchestrator's shared self-review rules (its self-review reference): `node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/loop-orchestrator/scripts/loops.mjs" signals finish --run <firing folder> --json`, `<firing folder>/self-review.md` (what in this loop's text, scripts or tools made the run slower or wrong, from the run's files), each record it says is due named in the summary with an offer of `/ua:give-feedback` (nothing is sent unless the person runs it), and the summary's last line, `Loop review: …`. The same command's `signals add` records a signal during the run.
+Before the closing summary, the shared [self-review](../../loop-kit/rules/self-review.md) rules: `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/loops.mjs" signals finish --run <firing folder> --json`, `<firing folder>/self-review.md` (what in this loop's text, scripts or tools made the run slower or wrong, from the run's files), each record it says is due named in the summary with an offer of `/ua:give-feedback` (nothing is sent unless the person runs it), and the summary's last line, `Loop review: …`. The same command's `signals add` records a signal during the run.

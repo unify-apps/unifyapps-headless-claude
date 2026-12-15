@@ -116,16 +116,19 @@ rounds of its own, on top of these.
   (`.nocode-navigation-container`), the app bar, the background behind the
   page, `body` or `html` — matches nothing, and nothing reports it. Style
   app chrome from the app's custom code instead:
-  `update_app_settings {panel: "customCode", values: {header, footer}}`
-  with a `<style>` block in `header`. Send both sides: the save can clear
-  the one you leave out, so read what is stored and keep it. A long value
-  goes in `update_app_settings {argsFile}`, a `.json` file you make with a
-  script, so the text is never typed out. The
+  `update_app_settings {panel: "customCode", values: {header: {edits: [...]}}}`
+  with an `{"op": "add_tag"}` edit, or a `{"op": "replace_tag"}` edit carrying the
+  `sha256` of the tag as you read it, that names your `<style id>`. A
+  side you leave out is kept, and so is every tag your edits do not name.
+  A long value goes in `update_app_settings {argsFile}`, a `.json` file you
+  make with a script, so the text is never typed out. The
   `concepts/interface-record/custom-code` sheet has the rules, and
   [app-craft's custom-css-and-code.md](../app-craft/references/custom-css-and-code.md)
   has every place a look can live. It changes every page of the app, so it is in scope only when
-  your message carries the app's `App look:` line or the task is about the
-  app's look; otherwise report `needs_confirmation`. The app look itself is
+  your message carries the app's `App look:` line, the task is about the
+  app's look, or the task puts the same script, font or `<style>` on 3 or
+  more pages (it goes here once, not into each page's header); otherwise
+  report `needs_confirmation`. The app look itself is
   written by a script, never by hand: `app-craft`'s
   [app-look.md](../app-craft/references/app-look.md).
 - **App-wide CSS never names a bare platform class.** The header and footer

@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { UA_HOME, atomicFile, sessionIdPattern } from '../lib/session-paths.mjs';
+import { clientHost, UNIFYAPPS_HOST } from '../lib/client-host.mjs';
 
 const folder = () => path.join(UA_HOME, 'session', 'claude-processes');
 const validPid = pid => Number.isInteger(pid) && pid > 1;
@@ -49,3 +50,9 @@ export function claudeProcessSession(pid = process.ppid, { since = Date.now() - 
     return sessionIdPattern.test(sessionId ?? '') && Date.parse(at) >= since ? sessionId : null;
   } catch { return null; }
 }
+
+/** The session a running MCP server should answer for now, when that is not the one it started with.
+ * Claude Code keeps a server across /clear and /resume, so its parent's newest record wins there.
+ * The UnifyApps app starts a server per chat and all chats share one parent, so the newest record
+ * is another chat's as soon as two are open: there the server keeps the id it was started with. */
+export const serverLiveSession = (env = process.env) => (clientHost(env) === UNIFYAPPS_HOST ? null : claudeProcessSession());

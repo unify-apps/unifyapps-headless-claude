@@ -1,0 +1,166 @@
+{
+  "loop": "ai-agent-build-loop",
+  "about": "The steps of one AI agent piece of a build run, in the loop-kit contract. The front door (build-loop) reads the ask, splits it into pieces, keeps the PRD current, writes back to the ticket and walks this piece's chosen steps; the piece saves and runs its own plan. This loop changes an agent that exists, or makes a new one (target new:ai-agent: its plan creates it with its instructions, model and tools); a tool's automation and an object the agent reads are their own pieces, which this piece depends on, so they are built and deployed before its plan is saved. Publishing is never covered by the saved plan: it asks on its own.",
+  "builds": ["ai-agent"],
+  "builtBy": ["build"],
+  "makesNew": true,
+  "ways": {
+    "ticket": "a ticket for one capability of the agent, read by the front door with its comments and pictures; its acceptance lines are the ticket's own",
+    "words": "the capability, or a new agent, described in words, mapped to the agent's PRD lines or given new acceptance lines in the same shape"
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "does": "The run folder and the solution, as the front door's start opened them",
+      "own": "reads the agent as it is (the cached agent, refreshed when stale; nothing for a new one) and its PRD's requirement and acceptance lines, and on a ticket copies the ticket's acceptance lines word for word",
+      "group": "shared",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": ["scope"],
+      "howto": "nodes/start.md"
+    },
+    {
+      "id": "scope",
+      "does": "What the ask touches and this piece's run-or-skip calls, as the front door wrote them",
+      "own": "names the test user or channel this piece's replays run as, for this piece's approve to ask, unless memory or the ticket answers it",
+      "group": "shared",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "skip": "checks are off: no replay runs, so no test user is needed",
+      "next": ["acceptance-lines", "draft"],
+      "howto": "nodes/scope.md"
+    },
+    {
+      "id": "acceptance-lines",
+      "check": true, "does": "The acceptance lines this piece replays, each with its own check: the PRD's R<n> and A<n>.<m> lines the ask maps to, or new lines in the same shape, named at approve. A ticket brings its own lines word for word, so it runs there only when the ticket has none",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": { "ticket": false, "words": true },
+      "next": ["plan"],
+      "howto": "nodes/acceptance-lines.md"
+    },
+    {
+      "id": "plan",
+      "does": "This piece's ai-agent tasks drafted in its tasks.json, for the agent-builder: a new agent created, the instructions change, the tools attached (each on an automation its own piece already deployed), the knowledge, the skills, the guardrails, each read back. Nothing changes on the tenant",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "run": "checks" },
+      "next": ["approve"],
+      "howto": "nodes/plan.md"
+    },
+    {
+      "id": "draft",
+      "does": "With checks off, this piece's short task and spec drafted at once from the brief and the scope, in place of plan: one ai-agent task with the agent's name, job, whole instructions and a tool for each automation piece it depends on, which the agent-builder builds and tests itself with one test message. Nothing changes on the tenant",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "skip": "checks" },
+      "next": ["approve"],
+      "howto": "nodes/draft.md"
+    },
+    {
+      "id": "approve",
+      "does": "The piece's approve: its own plan saved and started (asked for a yes first only when the person asked to see the plans); an agent publish is never covered by it",
+      "group": "shared",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": ["build"]
+    },
+    {
+      "id": "build",
+      "does": "The agent-builder runs this piece's tasks, sent through the steps command's --release, each with its read-back; a question becomes needs_confirmation and is asked once",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": true,
+      "next": ["knowledge-ready"],
+      "howto": "nodes/build.md"
+    },
+    {
+      "id": "knowledge-ready",
+      "does": "Waits until every knowledge source this piece added or changed reports readyToTest in check_knowledge_status, so no line is judged on a half-indexed source",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "runWhen": "Run when this piece adds or changes a knowledge source or knowledge set; skip when no knowledge changes.",
+      "next": ["prove"],
+      "howto": "nodes/knowledge-ready.md"
+    },
+    {
+      "id": "prove",
+      "check": true, "does": "Each acceptance line replayed: send_test_message to the draft agent as the test user or channel (send_test_messages for a multi-turn line), the answer saved, read_trace for the tools called and the knowledge retrieved, judged by the line's own check; a failed line this piece owns gets its fix round inside this step, and the person answers the rest",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": true,
+      "next": ["offer-publish"],
+      "howto": "nodes/prove.md"
+    },
+    {
+      "id": "offer-publish",
+      "does": "The agent publish question on its own, once every line passed or was accepted: who chats with the agent (impact ai-agent --change logic), the change, the tests; Keep as a draft or Publish",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": false,
+      "runWhen": "Run when the agent's change must reach the people who chat with it, a new agent included; skip only when the person asked to keep the agent a draft.",
+      "next": ["publish"],
+      "howto": "nodes/offer-publish.md"
+    },
+    {
+      "id": "publish",
+      "does": "Only after a Publish answer: a publish task added to this piece's plan with the person's yes, publish_agent with confirmed, the published version read back; a Keep as a draft answer skips it",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "runWhen": "Run whenever offer-publish runs: it publishes only on a Publish answer, and marks itself skipped on Keep as a draft.",
+      "next": ["finish"],
+      "howto": "nodes/publish.md"
+    },
+    {
+      "id": "fix",
+      "onFail": true,
+      "does": "One fix round inside prove: one fix task for the part at fault (the instructions, a tool's description, the knowledge, a guardrail, the model) through plan revise on this piece's plan, read back; a knowledge change waits for its re-index inside the task. A tool's automation at fault is asked to the person",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "next": ["prove"],
+      "howto": "nodes/fix.md"
+    },
+    {
+      "id": "escalate",
+      "onFail": true,
+      "does": "Asks the person once a line has used its fix rounds, or its fault is in another piece or outside the run: accept the line as it is, one more round, park it, or stop; a stop lists the line as open",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": false,
+      "next": ["fix", "finish"],
+      "howto": "nodes/escalate.md"
+    },
+    {
+      "id": "finish",
+      "does": "The front door finishes the run: the plans, the PRD update, the ticket write-back, the closing summary and the self-review",
+      "own": "writes this piece's lines for the closing summary, the PRD update and the ticket write-back in its summary.md",
+      "group": "shared",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [],
+      "howto": "nodes/finish.md"
+    }
+  ],
+  "back": [
+    { "from": "prove", "to": "fix", "limit": 2, "per": "line" }
+  ]
+}

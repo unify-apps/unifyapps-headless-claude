@@ -28,6 +28,7 @@ import path from 'node:path';
 import { blockError, devicePool } from './blocks.mjs';
 import { issuesWithSteps, parseIssues } from './issues.mjs';
 import { failed, missing, plural, table, usage } from './output.mjs';
+import { addJobRequest, checkJobName } from './runs.mjs';
 
 export const QUEUE_KINDS = ['retest', 'replay', 'visual-check', 'touch-feedback', 'interaction', 'performance', 'acceptance', 'realtime', 'capture', 'loading', 'a11y', 'responsive'];
 // The checks only a browser can make: they are queued with --platform web.
@@ -54,7 +55,7 @@ export function platformArg(value) {
 
 export const QUEUE_OPTIONS = {
   kind: { type: 'string' }, page: { type: 'string' }, issues: { type: 'string' }, steps: { type: 'string' }, run: { type: 'string' }, status: { type: 'string' }, platform: { type: 'string' },
-  mine: { type: 'boolean' }, session: { type: 'string' },
+  mine: { type: 'boolean' }, session: { type: 'string' }, job: { type: 'string' },
   ...Object.fromEntries(PASS_THROUGH.map((key) => [key, { type: 'string' }])),
 };
 
@@ -182,6 +183,7 @@ export function replayableIds(text, file = '(text)') {
 
 export function queueAdd(values, { home, run }) {
   const args = queueAddArgs(values, { runDir: run?.dir });
+  if (values.job != null) checkJobName(values.job);
   if (values.issues && !fs.existsSync(path.resolve(values.issues))) throw missing(`${path.resolve(values.issues)} does not exist`);
   if (values.kind === 'replay') replayableIds(fs.readFileSync(path.resolve(values.issues), 'utf8'), path.resolve(values.issues));
   if (STEPS_KINDS.includes(values.kind)) {
@@ -192,15 +194,21 @@ export function queueAdd(values, { home, run }) {
   const result = devicePool(args, { home, session: values.session });
   if (result.status !== 0) throw failed(`queue add failed: ${blockError(result)}`, result.json ?? undefined);
   const record = result.json?.request ?? result.json ?? {};
+  // A request queued for a job is on that job's records at once (its state file, its row on the board).
+  if (values.job != null && record.id) addJobRequest({ run, job: values.job, requestId: record.id });
   const on = values.platform ? ` (${platformArg(values.platform)})` : '';
   return { data: result.json, text: `Queued ${values.kind}${on} for ${values['page-name'] ?? values.page}${record.id ? ` (${record.id})` : ''}.` };
 }
 
-const requestsOf = (json) => (Array.isArray(json) ? json : json?.requests ?? json?.items ?? json?.queue ?? []);
+export const requestsOf = (json) => (Array.isArray(json) ? json : json?.requests ?? json?.items ?? json?.queue ?? []);
 
 export function queueStatus(values, { home, run }) {
   const result = devicePool(queueListArgs(values, { runDir: run?.dir }), { home, session: values.session });
   if (result.status !== 0) throw failed(`queue status failed: ${blockError(result)}`);
+  // An answer that does not parse is never "the queue is empty".
+  if (!Array.isArray(result.json) && !Array.isArray(result.json?.requests)) {
+    throw failed(`could not read the device queue: queue list answered ${String(result.stdout ?? '').length} characters that are not one JSON answer`);
+  }
   const requests = requestsOf(result.json);
   const counts = {};
   for (const request of requests) {

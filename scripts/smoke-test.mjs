@@ -680,12 +680,14 @@ try {
 }
 
 // A builder's writes stay away from every file that steers Claude or runs code
-// later: the guide, Claude's settings, a code app's agent rules, and a Makefile.
+// later: the guide, Claude's settings, the UnifyApps app's folder, a code app's
+// agent rules, and a Makefile.
 {
   const name = 'a builder cannot write the files that steer Claude later';
   const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ua-guard-write-'));
   const cases = [
-    ...['AGENTS.md', 'docs/AGENTS.md', 'CLAUDE.md', '.claude/settings.json', 'entities/app/.agents/rules/style.md',
+    ...['AGENTS.md', 'docs/AGENTS.md', 'CLAUDE.md', '.claude/settings.json', '.unifyapps/settings.json', 'entities/app/.agents/rules/style.md',
+      '.gemini/settings.json', '.cursor/rules/x.mdc', '.cursorrules',
       '.github/workflows/ci.yml', 'Makefile', 'app/makefile', 'GNUmakefile']
       .map((file) => [true, path.join(work, file)]),
     [false, path.join(work, 'notes.md')],

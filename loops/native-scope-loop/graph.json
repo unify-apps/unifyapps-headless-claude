@@ -1,0 +1,24 @@
+{
+  "loop": "native-scope-loop",
+  "about": "The steps of one MOBILE app scope piece of a /ua:scope-loop run: a new mobile app, the whole of one that exists, or a large extension, from an idea, a draft PRD, design frames or an ask to extend it to an approved PRD written in rounds and versioned on the solution, a plan of the whole app (data model, roles, navigation, the look, a job line per screen, automations, AI agents), and one ticket per buildable slice, a foundation ticket first. After one yes the PRD version is approved, a new app's empty MOBILE shell is made through a one-task plan, and the tickets are filed in build order. It plans and reaches no device, and never builds a page, object or automation: each ticket is one /ua:build-loop run.",
+  "builds": ["app"],
+  "ways": {
+    "idea": "a few sentences, call notes or a transcript: round 1 starts from an empty PRD",
+    "draft": "a draft PRD (a Google Doc, a Claude doc, Markdown or a PDF): read into the PRD's sections, its gaps become round 1's questions",
+    "design": "Figma frames or screenshots: each frame's name and size only, each one a screen with its link",
+    "extend": "an existing MOBILE app and what to add: its pages, objects, automations and routes from the cache fill Current state, and the PRD covers the change"
+  },
+  "nodes": [
+    { "id": "start", "does": "the run folder and the copy of the solution, as the front door's start did them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the app this piece scopes, new or existing, and its way in, as the front door wrote them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["sources"] },
+    { "id": "sources", "howto": "nodes/sources.md", "does": "what the PRD starts from: the app's PRD and an open draft, an existing app's current state and routes from the cache (its platform checked MOBILE), and one line per source the person handed over", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["settings"] },
+    { "id": "settings", "howto": "nodes/settings.md", "does": "the run settings in one question of at most four: the tracker's team and project, who the tickets are assigned to, and a new app's name", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["prd"] },
+    { "id": "prd", "howto": "nodes/prd.md", "does": "the PRD in rounds of at most four: a draft in the template, prd check, one fresh reviewer, at most four questions, the revision saved on the solution, then the PRD approval", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["app-plan"] },
+    { "id": "app-plan", "howto": "nodes/app-plan.md", "does": "the whole app planned once: data model, the look and a job line per screen, roles, navigation, automations, AI agents and integrations, saved on the draft", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["tickets"] },
+    { "id": "tickets", "howto": "nodes/tickets.md", "does": "the PRD and its plan cut into a foundation ticket and one slice per user-facing feature, checked with loops scope tickets-check", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "nodes/approve.md", "does": "the plan approval: one question naming the tickets and, for a new app, the empty app; then the PRD version approved and a new app's one-task plan saved and started", "group": "shared", "own": "asks the plan approval every time, whatever the scope's approval says, and approves the PRD version; a new app saves a one-task plan that makes it empty, an app that exists saves no plan", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["build"] },
+    { "id": "build", "howto": "nodes/build.md", "does": "a new app made empty by app-agent through the piece's one-task plan, read back, the cache refreshed, and loops platform answering MOBILE", "group": "work", "phase": "after-yes", "runs": "background", "required": false, "decide": { "run": "new" }, "next": ["file"] },
+    { "id": "file", "howto": "nodes/file.md", "does": "the tickets written out in build order for the person to file (on a re-run, the changed and dropped ones named), and recorded on the PRD version", "group": "work", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "nodes/finish.md", "does": "this piece's part of the closing summary; the front door finishes the run", "group": "shared", "own": "writes this piece's lines: the PRD version, the plan, the tickets in build order each with the command that starts it, the could requirements left for later, and the new app's id", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

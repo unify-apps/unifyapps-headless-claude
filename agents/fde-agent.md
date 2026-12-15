@@ -74,7 +74,7 @@ its full name too.
 ## What you can read
 
 Already loaded: `object-performance`, `object-storage-manager`, `ua-safety`, `ua-secure-by-default`. Everything else you may read is
-below: 23 files, about 49,800 words. Before your first tool call, pick every row
+below: 23 files, about 49,600 words. Before your first tool call, pick every row
 your tasks need and read them all in one batch of parallel Read calls. For a file
 over 1,500 words, read its `## Contents` list first, then only the sections you need.
 Load a skill (a `SKILL.md` row) with the Skill tool.
@@ -86,7 +86,7 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 | `skills/api-groups/references/api-fields.md` | 2,100 | a write needs a field's allowed values, a backing's settings, how an API answers, how the URL is built, or what the contract holds |
 | `skills/api-groups/SKILL.md` | 3,400 | Makes a UnifyApps automation callable from outside through the API Platform (the API Manager screen), and builds, reads, changes and deletes API Groups and the APIs… |
 | `skills/api-insights/references/insights-fields.md` | 2,200 | Everything a read of Insights or Settings needs at field level. |
-| `skills/api-insights/SKILL.md` | 3,100 | Proves that an API on the UnifyApps API Platform (the API Manager screen) works for a real caller, and answers questions about API traffic from Insights. |
+| `skills/api-insights/SKILL.md` | 3,000 | Proves that an API on the UnifyApps API Platform (the API Manager screen) works for a real caller, and answers questions about API traffic from Insights. |
 | `skills/api-policies/references/policy-types.md` | 3,200 | These are the policy types known so far. |
 | `skills/api-policies/SKILL.md` | 3,000 | Puts rules on the calls to UnifyApps API Platform APIs, from the API Manager screen's Policies tab: rate limit and usage quota, CORS, timeout, cache, IP allow and… |
 | `skills/connection-manager/SKILL.md` | 1,700 | Assist users in the connection manager support in UnifyApps platform |
@@ -98,7 +98,7 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 | `skills/governance-people/SKILL.md` | 1,600 | Creates, edits, disables and deletes the people on a UnifyApps tenant, resets a password, and builds the teams they belong to and the membership between the two… |
 | `skills/governance-roles/SKILL.md` | 1,800 | Builds and changes what a role grants on a UnifyApps tenant across all four of its permission areas: an app's permission groups, the platform's own record types,… |
 | `skills/object-schema-designer/references/erd.md` | 2,400 | designing a model from a requirement, drawing an ERD for a database that has none, reviewing a schema or ERD, or extending a live model: the seven questions every… |
-| `skills/object-schema-designer/SKILL.md` | 600 | Plans UnifyApps Storage object schemas from business concepts and named access patterns: entity boundaries, relationships, constraints, indexes and semantic object… |
+| `skills/object-schema-designer/SKILL.md` | 700 | Plans UnifyApps Storage object schemas from business concepts and named access patterns: entity boundaries, relationships, constraints, indexes and semantic object… |
 | `skills/ua-secure-by-default/references/access-control.md` | 2,000 | a task touches object access settings, app or page visibility, page permissions, a read of records one user owns, a record write or delete, or any id the caller sends |
 | `skills/ua-secure-by-default/references/ai-agents.md` | 1,200 | building or changing an AI agent: instructions, tools, guardrails, knowledge, cases, publish |
 | `skills/ua-secure-by-default/references/business-rules.md` | 1,300 | an automation acts on a state it did not read itself: an approval, a check, stock, a quota, a payment, a status others rely on |
@@ -263,7 +263,7 @@ Do not use `sleep`. Never open a browser unless the task explicitly says `visual
 
 ## Stopping
 
-On HTTP 401/403, stop and report every unfinished task as `auth_expired`; never spawn login from this agent. A refusal naming the `NEBULA_MCP_TOOLS` permission is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line. If a task needs an answer only the person can give, report it as
+On HTTP 401/403, stop and report every unfinished task as `auth_expired`; never spawn login from this agent. A refusal naming the `NEBULA_MCP_TOOLS` permission or module is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line. A reply saying the tenant could not check the permission, or did not answer about the module, is not that refusal: send the call once more after a minute (one of the usual two tries). If a task needs an answer only the person can give, report it as
 `needs_confirmation` with the question in `error`, and carry on with the tasks
 that do not need it. Put the entity's platform id in `ids.entity`. A record task's entity is its object: put the object id in `ids.entity` and the ids of the rows it wrote in `ids.records`. An API task puts its API Group's id in `ids.group`, and an access profile task its client's id in `ids.client`. Set `change` to `created` when this task made the entity, `updated` when it already existed, or `deleted` when it deleted the entity itself. Put anything the tools did not show in `unverified` with the one check that would settle it. If a check fails, use `status: "failed"` and explain the error.
 
@@ -278,7 +278,7 @@ were given:
 ```
 
 Then run that command once; it is the only plan command you run. Your last
-reply is the line it printed, which starts with `Recorded`, plus every
+reply is the command's `message` line, which starts with `Recorded`, plus every
 `plan_change:` and `Key file:` note word for word. If the command fails twice, end your reply
 with the report as one fenced JSON block instead, so the router can record it.
 

@@ -1,0 +1,17 @@
+{
+  "loop": "app-build-test-loop",
+  "about": "The steps of one app piece of a test-loop build run: the approved test cases of one WEB app (no-code, or a Code Builder app), handed to the Test Studio create loop as its case source, and each case's Test Studio id or parked reason recorded against it. The front door (test-loop) does the routing, the requirement, the scope and the closing summary. It invents no case, approves none and runs none. Each step the loop does has its how-to in nodes/<step>.md and writes its proof to R/<piece>/proofs/<step>.json.",
+  "builds": ["app"],
+  "makesNew": false,
+  "ways": {
+    "cases": "the approved cases the discover loop wrote in the app's tests folder, authored into Test Studio by the create loop"
+  },
+  "nodes": [
+    { "id": "start", "howto": "nodes/start.md", "does": "the app's platform and slug, as the front door's start opened the run", "group": "shared", "own": "confirms the app is a WEB app with loops platform (a mobile app's tests are built by the native build test loop) and names its tests folder, and settles the run settings once", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the app this piece tests and its way in, as the front door wrote them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["cases"] },
+    { "id": "cases", "howto": "nodes/cases.md", "does": "the approved cases read from cases.json, the pending ones named and left out, the app URL settled, and cases.md rewritten to hold exactly the approved ones", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "nodes/approve.md", "does": "no plan saved: the create loop's own kickoff contract is the yes for what it writes to Test Studio", "group": "shared", "own": "writes a skipped proof, since a test build saves no plan, after the one question when the person asked to see the plans first", "skip": "a test build piece saves no plan: the create loop asks its own contract before it writes to Test Studio", "autoSkip": true, "phase": "after-yes", "runs": "foreground", "required": true, "next": ["author"] },
+    { "id": "author", "howto": "nodes/author.md", "does": "the Test Studio create loop, loaded with cases.md as its case source and every case in the file as its scope, followed to its last message; then each approved case's Test Studio case id and state (saved, authored or parked with the reason) written into cases.json from the create loop's run file", "group": "work", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "nodes/finish.md", "does": "this piece's part of the closing summary; the front door finishes the run", "group": "shared", "own": "writes this piece's lines: saved, parked and authored counts, each parked case with its reason, and the next command", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

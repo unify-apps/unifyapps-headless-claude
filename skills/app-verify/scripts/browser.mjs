@@ -61,6 +61,20 @@
  *                    permissions. A browser of this folder already open
  *                    without them is closed and started again. Without the
  *                    flag, a browser that starts removes that file.
+ *   open-page <url> --scale 2
+ *                    The same, in a browser that draws every page at twice
+ *                    its pixels, written to the same config file, so a
+ *                    screenshot is sharp on a high-density screen. The page's
+ *                    layout, and every position read from it, stay in its 1x
+ *                    pixels. A browser of this folder open at another scale
+ *                    is closed and started again. Combines with --fake-media.
+ *   open-page <url> --headed
+ *                    The same, in a visible window, for a page with a sign-in
+ *                    of its own that the person types into. A browser of this
+ *                    folder open without a window is closed and started
+ *                    again; a later open-page without the flag keeps the
+ *                    window, even when it restarts the browser for another
+ *                    --scale or --fake-media. Combines with the flags above.
  *   calls            The data-source calls the page made since open-page, as
  *                    JSON: [{ name, url, method, status, post, resp, at }],
  *                    post and resp cut to 2000 and 800 characters.
@@ -138,9 +152,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEVICE_SIZES } from "../../../scripts/lib/page-jobs.mjs";
 import { BROWSER_NAMES, browserNow, chromeForTestingReady, installedBrowsers } from "../../../scripts/platform/browsers.mjs";
 import { UA_HOME } from "../../../scripts/lib/session-paths.mjs";
+import { DEVICE_SIZES } from "../../../scripts/lib/page-jobs.mjs";
 import { fullPageSize, hasText, isCodeAppRoute, isTenantRoute, pageShown, recordCalls, wrongLanding } from "./page-checks.mjs";
 
 // `calls` (and anything else here printing JSON) can write to a reader that
@@ -238,26 +252,53 @@ export function lastOpened(folder) {
 /** Where playwright-cli looks for its config when it runs in `folder`. */
 export const fakeMediaConfigFile = (folder) => path.join(folder, ".playwright", "cli.config.json");
 
+/**
+ * The launch config for a browser with fake media, a pixel density, both or neither (null).
+ * `scale` 2 draws every page at twice its pixels, so a screenshot stays sharp on a high-density
+ * screen; the page's own layout and every position read from it stay in its 1x pixels.
+ */
+export function launchConfig({ fakeMedia = false, scale = 1 } = {}) {
+  if (!fakeMedia && scale === 1) return null;
+  if (!fakeMedia) return { browser: { contextOptions: { deviceScaleFactor: scale } } };
+  if (scale === 1) return FAKE_MEDIA_CONFIG;
+  const { launchOptions, contextOptions } = FAKE_MEDIA_CONFIG.browser;
+  return { browser: { launchOptions, contextOptions: { ...contextOptions, deviceScaleFactor: scale } } };
+}
+
+/**
+ * How open-page treats the browser this folder already has. A browser keeps the devices, the
+ * pixel density and the window it started with, so one started without fake media, at another
+ * scale, or without a window when one is asked, starts again (`restart`). `windowed` is whether
+ * the browser it ends with has a window: a restart for another reason keeps the window the
+ * person may be signed in through.
+ */
+export function browserPlan({ open, saved = {}, fakeMedia = false, scale = 1, headed = false }) {
+  const restart = open && ((fakeMedia && !saved.fakeMedia) || (headed && !saved.headed) || (saved.scale ?? 1) !== scale);
+  return { restart, windowed: headed || (open && Boolean(saved.headed)) };
+}
+
 const isLink = (file) => { try { return fs.lstatSync(file).isSymbolicLink(); } catch { return false; } };
 
 /**
- * Writes FAKE_MEDIA_CONFIG into the browser folder (`on`), or removes the file when it holds
- * exactly that config (`off`), so the next browser that starts there gets what was asked for.
- * A link in place of the folder or the file is refused: it would send the write elsewhere.
+ * Writes the launch config for fake media (`on`) and `scale` into the browser folder, or, when
+ * neither is asked for, removes the file if it holds a config this script writes, so the next
+ * browser that starts there gets what was asked for. A link in place of the folder or the file
+ * is refused: it would send the write elsewhere.
  */
-export function setFakeMedia(folder, on) {
+export function setFakeMedia(folder, on, { scale = 1 } = {}) {
   const dir = path.dirname(fakeMediaConfigFile(folder));
   const file = fakeMediaConfigFile(folder);
   if (isLink(dir) || isLink(file)) throw new Error(`${isLink(dir) ? dir : file} is a link; remove it and run open-page again`);
-  const text = `${JSON.stringify(FAKE_MEDIA_CONFIG)}\n`;
-  if (on) {
+  const config = launchConfig({ fakeMedia: on, scale });
+  if (config) {
     fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(file, text);
+    fs.writeFileSync(file, `${JSON.stringify(config)}\n`);
     return;
   }
   let current = null;
   try { current = fs.readFileSync(file, "utf8"); } catch { return; }
-  if (current === text) fs.rmSync(file, { force: true });
+  const ours = [true, false].flatMap((fake) => [1, 2].map((each) => launchConfig({ fakeMedia: fake, scale: each }))).filter(Boolean).map((each) => `${JSON.stringify(each)}\n`);
+  if (ours.includes(current)) fs.rmSync(file, { force: true });
 }
 
 /** Runs playwright-cli in this folder's session. `capture` keeps its output for this script. */
@@ -456,7 +497,7 @@ function loadAndWait(folder, href) {
 }`);
 }
 
-async function openPage(folder, raw, { fakeMedia = false } = {}) {
+async function openPage(folder, raw, { fakeMedia = false, scale = 1, headed = false } = {}) {
   fs.rmSync(lastOpenFile(folder), { force: true });
   let url;
   try { url = new URL(raw); } catch { fail(`not a URL: ${raw}`); }
@@ -487,16 +528,16 @@ async function openPage(folder, raw, { fakeMedia = false } = {}) {
   const { own, saved } = prepareProofFolder(folder);
   let fresh = false;
   let open = isOpen(folder);
-  // A browser keeps the devices it started with, so one started without fake media starts again.
-  if (open && fakeMedia && !saved.fakeMedia) { closeFor(folder); open = false; }
+  const { restart, windowed } = browserPlan({ open, saved, fakeMedia, scale, headed });
+  if (restart) { closeFor(folder); open = false; }
   if (!open) {
-    try { setFakeMedia(folder, fakeMedia); } catch (error) { fail(`refused: ${error.message}`); }
-    const { problem } = openBrowser(folder, own, []);
+    try { setFakeMedia(folder, fakeMedia, { scale }); } catch (error) { fail(`refused: ${error.message}`); }
+    const { problem } = openBrowser(folder, own, windowed ? ["--headed"] : []);
     if (problem) fail(`${problem} Mark the visual proof UNVERIFIED — no browser to open ${raw} in.`, 3);
     fresh = true;
   }
   fs.writeFileSync(path.join(own, "browser.json"), JSON.stringify({
-    folder, session: sessionName(folder), host, fakeMedia: fresh ? fakeMedia : Boolean(saved.fakeMedia),
+    folder, session: sessionName(folder), host, fakeMedia: fresh ? fakeMedia : Boolean(saved.fakeMedia), headed: fresh ? windowed : Boolean(saved.headed), scale,
   }));
   try {
     runCode(folder, String(recordCalls));
@@ -744,7 +785,7 @@ async function main() {
   }
   const [folderArg, ...args] = process.argv.slice(2);
   if (!folderArg || args.length === 0) {
-    fail("usage: node browser.mjs <browser-folder> <command> [args...]  (open-page <url> [--fake-media], calls, wait-for <text>, page-shot <width> [--input <name>=<value>]... [--no-reload], fit-page, or a playwright-cli command), or node browser.mjs --install");
+    fail("usage: node browser.mjs <browser-folder> <command> [args...]  (open-page <url> [--fake-media] [--scale 2] [--headed], calls, wait-for <text>, page-shot <width> [--input <name>=<value>]... [--no-reload], fit-page, or a playwright-cli command), or node browser.mjs --install");
   }
   const [command] = args;
   // A flag may come before playwright-cli's command (`--raw run-code …`), so a
@@ -771,9 +812,12 @@ async function main() {
   if (command === "open-page") {
     const rest = args.slice(1);
     const fakeMedia = rest.includes("--fake-media");
-    const other = rest.filter((arg) => arg !== "--fake-media");
-    if (other.length !== 1 || other[0].startsWith("--")) fail("usage: node browser.mjs <browser-folder> open-page <url> [--fake-media]");
-    return openPage(folder, other[0], { fakeMedia });
+    const headed = rest.includes("--headed");
+    const at = rest.indexOf("--scale");
+    const scale = at < 0 ? 1 : Number(rest[at + 1]);
+    const other = rest.filter((arg, index) => arg !== "--fake-media" && arg !== "--headed" && (at < 0 || (index !== at && index !== at + 1)));
+    if (other.length !== 1 || other[0].startsWith("--") || ![1, 2].includes(scale)) fail("usage: node browser.mjs <browser-folder> open-page <url> [--fake-media] [--scale 2] [--headed]");
+    return openPage(folder, other[0], { fakeMedia, scale, headed });
   }
   if (command === "calls") return printCalls(folder);
   if (command === "wait-for") {

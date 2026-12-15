@@ -2,6 +2,8 @@
 
 Only when the person asks. Deletes follow [shared rules](../../loop-orchestrator/references/rules.md#ua-ownership).
 
+Until then every row left behind is in a final state the app ignores (ended, closed), never open, live or paused: [seed](seed.md) step 7 ends every row a test needed live before the run finishes, and every one is listed in the report so the person can ask for this cleanup in one delete question.
+
 0. Restore first: `data-undo.mjs check` must exit 0 ([undo log](undo-log.md)).
 1. Delete only ids in the manifest. Never rows you did not make.
 2. Brief `ua:fde-agent` with the ids. The delete waits for UnifyApps Headless's own yes/no dialog (`ua-safety`, § For the router).

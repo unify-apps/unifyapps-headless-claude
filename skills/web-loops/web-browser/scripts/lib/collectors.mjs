@@ -12,104 +12,10 @@
 // `main.ua-page-workspace`; the app's theme root is `.interface-theme`; the app's navigation sits
 // in `.nocode-navigation-container`; a WEB preview's frame carries a `min-w-[<width>px]` class.
 
-/** Helpers every collector gets as `H`. */
-export function helpers() {
-  const round = (n) => Math.round(n * 10) / 10;
-  const clean = (t) => String(t || '').replace(/\s+/g, ' ').trim();
-  const text = (el, max) => clean(el.innerText || el.textContent).slice(0, max || 60);
-  const cs = (el) => (el.ownerDocument.defaultView || window).getComputedStyle(el);
-  const visible = (el) => {
-    if (!el || !el.getBoundingClientRect) return false;
-    const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) return false;
-    const s = cs(el);
-    if (s.visibility === 'hidden' || s.display === 'none') return false;
-    let n = el;
-    for (let depth = 0; n && n.nodeType === 1 && depth < 30; depth++, n = n.parentElement) if (Number(cs(n).opacity) === 0) return false;
-    return true;
-  };
-  const box = (el, origin) => {
-    const r = el.getBoundingClientRect();
-    const o = origin || { x: 0, y: 0 };
-    return { x: round(r.left - o.x), y: round(r.top - o.y), w: round(r.width), h: round(r.height) };
-  };
-  const block = (el) => {
-    const b = el.closest('[data-block-id]');
-    return b ? { blockId: b.getAttribute('data-block-id'), blockType: b.getAttribute('data-block-type') || null } : { blockId: null, blockType: null };
-  };
-  const SIG = ['backgroundColor', 'color', 'borderTopColor', 'borderRightColor', 'borderBottomColor', 'borderLeftColor', 'borderTopWidth',
-    'boxShadow', 'outlineStyle', 'outlineWidth', 'outlineColor', 'outlineOffset', 'textDecorationLine', 'opacity', 'transform', 'filter', 'backgroundImage'];
-  const sig = (el) => { const s = cs(el); const out = {}; for (const key of SIG) out[key] = s[key]; return out; };
-  const sigPair = (el) => { const b = el.closest('[data-block-id]'); return { el: sig(el), block: b && b !== el ? sig(b) : null }; };
-  const IMPLICIT = { A: 'link', BUTTON: 'button', SELECT: 'combobox', TEXTAREA: 'textbox', SUMMARY: 'button', IMG: 'img', NAV: 'navigation', MAIN: 'main', H1: 'heading', H2: 'heading', H3: 'heading', H4: 'heading', H5: 'heading', H6: 'heading' };
-  const role = (el) => {
-    const own = (el.getAttribute('role') || '').trim().split(/\s+/)[0];
-    if (own) return own;
-    if (el.tagName === 'INPUT') {
-      const type = (el.getAttribute('type') || 'text').toLowerCase();
-      return { checkbox: 'checkbox', radio: 'radio', range: 'slider', number: 'spinbutton', search: 'searchbox', button: 'button', submit: 'button', reset: 'button', image: 'button' }[type] || 'textbox';
-    }
-    if (el.tagName === 'A' && !el.hasAttribute('href')) return 'generic';
-    return IMPLICIT[el.tagName] || 'generic';
-  };
-  const name = (el) => clean(el.getAttribute('aria-label') || el.getAttribute('title') || el.getAttribute('alt') || el.getAttribute('placeholder') || text(el, 40)).slice(0, 40);
-  const ownText = (el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
-  // A URL without its host and query (they may carry a signed token); a data: URI as its type only.
-  const pathOnly = (u) => {
-    try {
-      const url = new URL(u, location.href);
-      return url.protocol === 'data:' ? `data:${url.pathname.split(/[;,]/)[0]}` : url.pathname;
-    } catch (error) { return null; }
-  };
-  return { round, clean, text, cs, visible, box, block, sig, sigPair, role, name, ownText, pathOnly };
-}
-
-/**
- * Where the page is: the document that holds the page root (`data-page-id`) with the most
- * blocks — the top document, or a same-origin iframe's — and the app root around it.
- */
-export function pageContext(H) {
-  const frames = [...document.querySelectorAll('iframe')];
-  const docs = [{ doc: document, frame: null }];
-  for (const frame of frames) {
-    try { if (frame.contentDocument) docs.push({ doc: frame.contentDocument, frame }); } catch (error) { /* another origin */ }
-  }
-  let best = null;
-  for (const entry of docs) {
-    const all = [...entry.doc.querySelectorAll('[data-page-id]')];
-    const roots = all.filter((r) => !all.some((other) => other !== r && other.contains(r)));
-    const blocks = roots.reduce((n, r) => n + r.querySelectorAll('[data-block-id]').length, 0);
-    if (!best || blocks > best.blocks) best = { ...entry, roots, blocks };
-  }
-  const doc = best.doc;
-  const roots = best.roots;
-  const appRoot = roots.length ? (roots[0].closest('.interface-theme') || roots[0]) : doc.body;
-  return {
-    doc,
-    win: doc.defaultView || window,
-    roots,
-    appRoot,
-    blocks: best.blocks,
-    pageIds: [...new Set(roots.map((r) => r.getAttribute('data-page-id')))],
-    inFrame: Boolean(best.frame),
-    frameIndex: best.frame ? frames.indexOf(best.frame) : -1,
-    inPage: (el) => roots.some((r) => r.contains(el)),
-    inApp: (el) => appRoot.contains(el),
-  };
-}
-
-/** Waits until the page stops changing (no DOM mutation for quietMs), at most capMs. */
-export async function settle(ctx, H, opts) {
-  const quietMs = opts.quietMs || 500;
-  const capMs = opts.capMs || 8000;
-  const started = Date.now();
-  let last = Date.now();
-  const observer = new MutationObserver(() => { last = Date.now(); });
-  observer.observe(ctx.doc.documentElement, { subtree: true, childList: true, attributes: true, characterData: true });
-  while (Date.now() - last < quietMs && Date.now() - started < capMs) await new Promise((done) => setTimeout(done, 100));
-  observer.disconnect();
-  return { ms: Date.now() - started, settled: Date.now() - last >= quietMs, blocks: ctx.blocks, pageIds: ctx.pageIds, inFrame: ctx.inFrame, frameIndex: ctx.frameIndex, viewport: { w: window.innerWidth, h: window.innerHeight } };
-}
+// `helpers()` (H), `pageContext(H)` (ctx) and `settle` are the measuring code's own, in
+// lib/measure-blocks.
+export { helpers } from './measure-blocks/inPage/helpers.mjs';
+export { pageContext, settle } from './measure-blocks/inPage/pageContext.mjs';
 
 /**
  * Every interactive element of the app: native controls, ARIA widget roles, a tabindex of 0 or

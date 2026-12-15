@@ -41,7 +41,7 @@ Cheapest first; stop as soon as the spec has what it needs.
      --page <pageId> --app <appId> --out "$RUN/board/spec.json"
    ```
 
-   Read the summary it prints. `unknown font properties on text: 0` is the acceptance when a CSS export or design context exists. Keep the spec in the design store with `store.mjs add-spec --app <appId> --page <page> --spec "$RUN/board/spec.json" --figma <fileKey>:<nodeId>`. With neither, `status` now points at the design context call (`mcp__claude_ai_Figma__get_design_context`); run step 4 once more with `want: [designContext]`, then rebuild the spec. [Spec](spec.md) has the schema and every flag.
+   Read the summary it prints. `unknown font properties on text: 0` is the acceptance when a CSS export or design context exists. Keep the spec in the design store with `store.mjs add-spec --app <appId> --page <page> --spec "$RUN/board/spec.json" --figma <fileKey>:<nodeId>`. With neither, `status` now points at the design context call (`mcp__claude_ai_Figma__get_design_context`, or `mcp__figma__get_design_context`); run step 4 once more with `want: [designContext]`, then rebuild the spec. [Spec](spec.md) has the schema and every flag.
 
 6. **On a rate limit** the agent records it in `meta.json` and stops. Keep the spec with its `unknown` rows and ask the person ONCE for the exports, with the recipe in [Figma exports](figma-exports.md). Do not retry the call in this run; `status` keeps saying so for 24 h.
 

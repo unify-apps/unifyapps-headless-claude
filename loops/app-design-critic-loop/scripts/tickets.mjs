@@ -19,12 +19,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NOT_TICKETED_REASONS, ticketsCheck, ticketsProposed } from '../../../skills/app-test-author/scripts/loop.mjs';
 
-// A nitpick is listed in the report and left out of the tickets unless the person asks (SKILL.md, Tickets).
+// A nitpick is listed in the report and left out of the tickets unless the person asks (nodes/tickets.md).
 export const NITPICK_REASON = 'nitpick';
 export const REASONS = Object.freeze([...NOT_TICKETED_REASONS, NITPICK_REASON]);
 // The fingerprint line a review ticket carries, beside the test loops' `nebula-test-bug/` (ticket.md, Dedupe).
 export const FINGERPRINT_PREFIX = 'nebula-review-bug';
-// merged.md numbers its issues C1…, H1…, M1…, N1… (SKILL.md, Verify and merge).
+// merged.md numbers its issues C1…, H1…, M1…, N1… (nodes/merge.md).
 const ISSUE_HEADING = /^#{3,4}\s+([CHMN]\d+)\s*[·:-]\s*(.+?)\s*$/u;
 const FIELD = /^-\s+\*\*([^*]+?):\*\*\s*(.*)$/u;
 const SEVERITY_PRIORITY = Object.freeze({ critical: 'high', high: 'medium', minor: 'low', nitpick: 'low' });

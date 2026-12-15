@@ -11,6 +11,16 @@
 // sends that whole change — the engine puts back whatever an earlier push saved
 // before applying the next, so nothing here tracks what was sent.
 //
+// One branch is one checkout, and one checkout is one builder's. A builder that
+// names itself on the download gets its own folder, `<appId>/<branch>@<agent>`, so
+// two builders on one app never edit the same copy. A caller that names no builder
+// shares `<appId>/<branch>` with every other, and a download or pull over changes not
+// pushed yet is refused there whatever commit it carries: the folder cannot say whose
+// work it holds, so stashing and replaying them could take another builder's change.
+// In a builder's own folder only a download or pull of the commit the copy is already
+// at is refused — it brings nothing — and a download or pull of the branch's next
+// commit replays that builder's own change.
+//
 // A pull replays Claude's change on top of the new commit. It is only what changed
 // since the checkout's commit — one patch, applied to the copy as it was downloaded or
 // pushed (`pullChanges`) — or, when the copy is not exactly that commit, the whole
@@ -32,7 +42,9 @@ export const CHECKOUT_MARKER = 'nebula-code.json';
 // the app's .gitignore to itself, so the download carries none; this is the local
 // equivalent, kept in .git/info/exclude where no patch can reach it.
 const LOCAL_ONLY = ['node_modules', '.bun-cache/', 'dist/', '.tscache/', '*.tsbuildinfo', '.preview-build/',
-  '.deploy/', '.vite/', '*.log', '.env.local', '.env.*.local', '.DS_Store'];
+  '.deploy/', '.vite/', '*.log', '.env.local', '.env.*.local', '.DS_Store',
+  // what a mobile app's local build and Expo leave behind (its template's .gitignore)
+  'uniwind-types.d.ts', 'expo-env.d.ts', '.expo/', '.checks/', 'app/ios/', 'app/android/'];
 // Where git puts a file it could not replay because a folder now stands in its place.
 const STRAY = /~(?:Stashed changes|Updated upstream)$/u;
 // How much of the other side's change an unmarked file carries in the pull's answer.
@@ -61,19 +73,29 @@ function gitOk(folder, args, what, env = undefined) {
 
 const APP_ID = /^[A-Za-z0-9][A-Za-z0-9_-]*$/u;
 const SEGMENT = /^[A-Za-z0-9_][A-Za-z0-9._-]*$/u;
+// A builder name from the first line of its message, as `lib/knowledge-tokens.mjs`
+// accepts it: the same shape, so one name means one builder everywhere.
+const AGENT = /^[a-z0-9-]{1,80}$/u;
 
 /**
  * Where a branch of an app is checked out: `<home>/<appId>/<branch>`, a branch named
- * with `/` becoming nested folders. `{ folder }`, or `{ problem }` for a name that
- * could leave the working folder or that git would not allow.
+ * with `/` becoming nested folders. A builder that names itself gets a folder of its
+ * own, `<home>/<appId>/<branch>@<agent>`, so two builders on one app never share a
+ * checkout; a caller that names none shares `<home>/<appId>/<branch>`. `{ folder }`,
+ * or `{ problem }` for a name that could leave the working folder or that git would
+ * not allow.
  */
-export function checkoutFolder(home, appId, branch) {
+export function checkoutFolder(home, appId, branch, agent = null) {
   if (!APP_ID.test(String(appId ?? ''))) return { problem: `${JSON.stringify(appId)} is not an app id.` };
   const segments = String(branch ?? '').split('/');
   if (!segments.every((part) => SEGMENT.test(part) && !part.endsWith('.lock') && !part.includes('..'))) {
     return { problem: `${JSON.stringify(branch)} is not a branch name a checkout can be made for.` };
   }
-  return { folder: path.join(home, appId, ...segments) };
+  if (agent === null || agent === undefined) return { folder: path.join(home, appId, ...segments) };
+  const named = String(agent);
+  if (!AGENT.test(named)) return { problem: `${JSON.stringify(agent)} is not a builder name a checkout can be made for.` };
+  const last = segments.length - 1;
+  return { folder: path.join(home, appId, ...segments.slice(0, last), `${segments[last]}@${named}`) };
 }
 
 /** The checkout's record, or null when `folder` is not a checkout UnifyApps Headless made. */
@@ -150,6 +172,12 @@ function replaceFiles(folder, from, tracked) {
   }
 }
 
+// Whether the copy holds changes the engine does not have. `git status`, never
+// `unsentChanges`: this runs before a possible refusal and must not stage anything.
+function pendingChanges(folder, existing) {
+  return Boolean(existing) && gitOk(folder, ['status', '--porcelain'], 'look for changes').length > 0;
+}
+
 /**
  * Unpack a branch's codebase — the zip `get_branch_codebase` answers with, base64 —
  * into its checkout. A new checkout starts from it. An existing one is pulled: the
@@ -158,10 +186,11 @@ function replaceFiles(folder, from, tracked) {
  *
  * Returns `{ folder, files, head, pulled, upToDate, previousHead, conflicts, unmarked,
  * mergedBoth }` or `{ problem }`. `pulled` is true only when the download moved the
- * checkout to another commit; downloading the commit it is already at is `upToDate`.
+ * checkout to another commit; downloading the commit it is already at is `upToDate`,
+ * unless the copy holds changes not pushed, which is refused — see the guard below.
  */
-export function unpackCodebase(home, { appId, branch, head, archive }, { run = spawnSync } = {}) {
-  const located = checkoutFolder(home, appId, branch);
+export function unpackCodebase(home, { appId, branch, head, archive, agent = null }, { run = spawnSync } = {}) {
+  const located = checkoutFolder(home, appId, branch, agent);
   if (located.problem) return located;
   const { folder } = located;
   const shown = path.relative(home, folder);
@@ -173,6 +202,23 @@ export function unpackCodebase(home, { appId, branch, head, archive }, { run = s
   const open = existing ? unresolved(folder, existing) : [];
   if (open.length) {
     return { problem: `${open.join(', ')} in ${shown} still carry what the last pull could not merge. Resolve them first, then download again. Nothing was changed.` };
+  }
+  // Changes in the copy not pushed yet. `git status`, never `unsentChanges`: this runs
+  // before a refusal and must not stage anything.
+  const pending = pendingChanges(folder, existing);
+  // The shared `<appId>/<branch>` folder, which a caller that names no builder
+  // (`agent` is null) uses, cannot say whose work it holds: a download over changes not
+  // pushed is refused whatever commit it carries — the same copy at a moved head a
+  // second builder would otherwise stash and replay its own unsent work on top of.
+  // `pullChanges` refuses the same thing on the pull path.
+  if (pending && agent === null) {
+    return { problem: `${shown} already holds changes that were not pushed, and it is the shared folder a call that names no builder uses, so a download here could take them over. Push that change from there, or name yourself in \`agent\` and download into a checkout of your own. Nothing was changed.` };
+  }
+  // In a builder's own folder only a download of the commit the copy is exactly is
+  // refused when it brings nothing: the builder's own change stays where it is until it
+  // is pushed. A download of the branch's next commit replays that builder's own change.
+  if (pending && head === existing.head && pullBase(folder) === head) {
+    return { problem: `${shown} already holds changes that were not pushed, and this download is the commit it is already at, so it brings nothing. Push that change from there. Nothing was changed.` };
   }
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'ua-codebase-'));
   let aside = { localChanges: [], stashed: false };
@@ -260,11 +306,12 @@ export function pullBase(folder) {
  * downloaded or pushed, record that as the engine's `head`, and replay Claude's
  * change on top, with the same conflicts a download over the checkout would leave.
  * Same answer as `unpackCodebase`, or `{ problem }` with nothing changed: the
- * checkout is not exactly `since`, the last pull's conflicts are still open, or the
- * patch does not fit — download the branch instead.
+ * checkout is not exactly `since`, the last pull's conflicts are still open, the patch
+ * does not fit — download the branch instead — or the copy is the shared folder a
+ * caller that names no builder uses and holds changes not pushed.
  */
-export function pullChanges(home, { appId, branch, since, head, patch }) {
-  const located = checkoutFolder(home, appId, branch);
+export function pullChanges(home, { appId, branch, since, head, patch, agent = null }) {
+  const located = checkoutFolder(home, appId, branch, agent);
   if (located.problem) return located;
   const { folder } = located;
   const shown = path.relative(home, folder);
@@ -275,6 +322,20 @@ export function pullChanges(home, { appId, branch, since, head, patch }) {
   const open = unresolved(folder, existing);
   if (open.length) {
     return { problem: `${open.join(', ')} in ${shown} still carry what the last pull could not merge. Resolve them first, then pull again. Nothing was changed.` };
+  }
+  // The copy holds changes not pushed: in the shared `<appId>/<branch>` folder a caller
+  // that names no builder uses, a pull would stash them and replay them into the folder
+  // whoever asks is handed — the same refusal `unpackCodebase` makes, on the pull path a
+  // second builder's `get_branch_codebase {appId, branch}` takes when the engine answers
+  // a patch. A builder's own folder may take a pull: that replays its own change.
+  const pending = pendingChanges(folder, existing);
+  if (pending && agent === null) {
+    return { problem: `${shown} already holds changes that were not pushed, and it is the shared folder a call that names no builder uses, so this pull could take them over. Push that change from there, or name yourself in \`agent\` and pull into a checkout of your own. Nothing was changed.` };
+  }
+  // In a builder's own folder a pull of the commit the copy is already at brings
+  // nothing: leave the builder's own change where it is until it is pushed.
+  if (pending && (head ?? null) === existing.head) {
+    return { problem: `${shown} already holds changes that were not pushed, and this pull is the commit it is already at, so it brings nothing. Push that change from there. Nothing was changed.` };
   }
   if ((head ?? null) === existing.head) return answered(folder, existing, head, { conflicts: [], unmarked: [], mergedBoth: [] });
   const text = String(patch ?? '');

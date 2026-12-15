@@ -36,7 +36,7 @@ Claude Code's auto mode judges a builder's calls by its prompt alone.
    - A code app (`kind code` from `loops platform`): the builder is
      `ua:code-app-agent` with `app-code-build`, briefed as its agent file
      says (the plan task, the branch, the acceptance lines); its proof is the
-     source changed, a clean `tsc -b` and the engine's green push, and the
+     source changed, its clean local build and the engine's green push, and the
      loops' browser checks on the engine's preview route.
    - WEB: `app-design`, `app-craft`, `app-verify`. Never `app-native`: its
      rules are for the mobile renderer and are wrong in a browser (no safe area, no
@@ -103,6 +103,11 @@ Claude Code's auto mode judges a builder's calls by its prompt alone.
        nothing, append one line to the run log
        (`loops log append --run <R> '{"type":"error","job":"<job>","error":"taken over; wrote nothing"}'`)
        and end.
+   11. Test data: never call a production tenant unused, and never leave a
+       test row in a state the app treats as live. A row that stays is left
+       in a final state the app ignores (ended, closed), never open, live or
+       paused, and every row left behind is listed in your report. The person
+       gets one question, at the end, offering to delete them.
 5. **Page ids for navigation** (name → id → slug), and **state passed between
    pages** (`state · <App>: <what> in page input <name> (<format>) · written by
    … · read by …`).

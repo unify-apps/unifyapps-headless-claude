@@ -35,7 +35,7 @@ const YES = /^(?:yes|y|true|off limits)\b/iu;
 // A navmap row for a page the explorer saw in the navigation but did not walk, with why.
 const NOT_WALKED = /^not walked:\s*\S/iu;
 
-// Slug flags (SKILL.md, URL and branding pass). A number counts from two digits anywhere, or one digit at
+// Slug flags (references/capture.md, URL and branding). A number counts from two digits anywhere, or one digit at
 // the end after a separator (`orders-2`); a single digit inside a word (`b2b`, `3d`) does not.
 const SLUG_WORDS = Object.freeze({ clone: /(?:^|[-_.])clone(?:d|s)?(?:[-_.]|$)|^clone/iu, copy: /(?:^|[-_.])cop(?:y|ies)(?:[-_.]|$)|^copy[-_]?of/iu, test: /(?:^|[-_.])(?:test|tmp|temp|dummy|sandbox|scratch|draft)\w*(?:[-_.]|$)/iu });
 const NUMBER = /\d{2,}|\d$|[-_.]\d(?:[-_.]|$)/u;

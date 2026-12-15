@@ -1,6 +1,6 @@
 # What the Figma MCP tools return
 
-Measured on an earlier rebuild (October 2026). Tool names as Claude Code lists them: `mcp__claude_ai_Figma__<tool>`. A View seat on a Professional plan is rate-limited at about one call per agent; a limited call answers with the text "You've reached the Figma MCP tool call limit for your View seat" and a `rate-limits-access.md` resource link. Nothing below is ever pasted into chat: the capture agent writes files and reports sizes.
+Measured on an earlier rebuild (October 2026). Tool names as Claude Code lists them: `mcp__claude_ai_Figma__<tool>` from Claude's Figma connector, or `mcp__figma__<tool>` from a Figma MCP server added to Claude Code; the tools below are the same on both. A View seat on a Professional plan is rate-limited at about one call per agent; a limited call answers with the text "You've reached the Figma MCP tool call limit for your View seat" and a `rate-limits-access.md` resource link. Nothing below is ever pasted into chat: the capture agent writes files and reports sizes.
 
 ## get_metadata {fileKey, nodeId}
 

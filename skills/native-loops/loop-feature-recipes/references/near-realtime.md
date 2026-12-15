@@ -89,7 +89,9 @@ says which in its report.
    ```
 
    Device 2, a second simulator, is never touched: the change must show on
-   its own.
+   its own. On a WEB app both browsers sign in as the person, so the watcher
+   is the same user; a check between two people is the person's to do by
+   hand.
 
 ## Limits
 

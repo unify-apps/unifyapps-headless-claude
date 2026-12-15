@@ -100,6 +100,11 @@ When there were none, one line saying so.
   an app, one line saying nothing is chrome and the frame was walked.
 - Variants: how many ids have a kind in the variant table, and the
   Variants layer's count, when the graph records kinds.
+- Security: when the graph names the standard, the Security checks
+  layer's count, the edition, the table `survey-render` wrote under
+  _Security, by <edition> category_, copied as it is with what it says
+  of each category that has no check; with the contract's security
+  field `none`, one line saying so.
 - Provisioning: how many provisioning recipes the walk recorded, each
   with its path and whether it ran through the agent, and how many
   scenarios name one.
@@ -119,8 +124,8 @@ When there were none, one line saying so.
 
 ## Next
 
-One line with the command that authors the list:
-`/ua:app-test-create-loop for <app URL>`, with the author contract's
+One line with what the person says to author the list:
+"author these scenarios for <app URL>", with the author contract's
 case source set to the review sheet's link, or, when no sheet was made,
 to the absolute path of this run's `scenarios.md`. When
 the walk was stopped by the budget, a second line says which field to raise

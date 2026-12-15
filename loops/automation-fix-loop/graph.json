@@ -1,0 +1,180 @@
+{
+  "loop": "automation-fix-loop",
+  "about": "The steps of one automation piece of a repair run: one automation that failed or did the wrong thing, each issue reproduced with a test run on seed records before it is touched, its cause found layer by layer, fixed through this piece's own plan by the automation agent, re-run with the same input, the PRD's other acceptance lines and every caller, deployed, and swept for the same bug in the solution's other automations. The front door (repair-loop) does the routing, the requirement, the scope, each piece's approve and the closing summary. Each step the loop does has its how-to in nodes/<step>.md and writes its proof to R/<piece>/proofs/<step>.json.",
+  "builds": [
+    "automation"
+  ],
+  "makesNew": false,
+  "builtBy": ["fix", "deploy"],
+  "ways": {
+    "run": "a failed run, by its id or as \"<automation> failed\": the run is read step by step and run again on seed records",
+    "words": "what it did wrong, in words or a ticket: the record or output it wrote, and the acceptance line that says what it should be"
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "howto": "nodes/start.md",
+      "does": "the automation and object tools loaded, this loop's start check and its data row, as the front door's start did the rest",
+      "group": "shared",
+      "own": "loads this loop's tools, runs the start check for automation-fix-loop in the piece's folder and reads one record of each object the automation uses",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "scope"
+      ]
+    },
+    {
+      "id": "scope",
+      "does": "what this piece fixes, its way in and its run-or-skip calls, as the front door wrote them",
+      "group": "shared",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "reproduce"
+      ]
+    },
+    {
+      "id": "reproduce",
+      "howto": "nodes/reproduce.md",
+      "does": "each issue's run read step by step, then run again with an input of the same shape on seed records until it fails as reported, and its cause found layer by layer: the input, a step's config or code, a connection, the outside system, a called automation",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "tasks"
+      ]
+    },
+    {
+      "id": "tasks",
+      "howto": "nodes/tasks.md",
+      "does": "this piece's fix tasks and short spec: one automation task per issue's cause for the automation agent, an object task when the data is at fault, a manual task for a connection the person must renew, each with its Reuse line and the callers it must keep working",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "approve"
+      ]
+    },
+    {
+      "id": "approve",
+      "does": "the front door's approve: this piece's own plan saved and started, asked for a yes first only when the person asked to see the plans",
+      "group": "shared",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "fix"
+      ],
+      "skip": "every issue of this piece was parked at reproduce, so it has nothing to fix"
+    },
+    {
+      "id": "fix",
+      "howto": "nodes/fix.md",
+      "does": "the automation agent makes each fix through this piece's own plan, a test run before and after the smallest change, the saved code read back",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": true,
+      "next": [
+        "retest"
+      ],
+      "skip": "every issue of this piece was parked at reproduce, so it has nothing to fix"
+    },
+    {
+      "id": "retest",
+      "howto": "nodes/retest.md",
+      "does": "each issue's input run again on the saved draft, then the PRD's other acceptance lines of the automation and one run of every caller, and the best-practice findings that block; a run that still fails is a retry",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": true,
+      "next": [
+        "deploy"
+      ],
+      "skip": "every issue of this piece was parked at reproduce, so it has nothing to fix"
+    },
+    {
+      "id": "deploy",
+      "howto": "nodes/deploy.md",
+      "does": "the fixed version deployed through one more plan task and read back live, asked first off a UAT tenant",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": true,
+      "skip": "the person kept the fix as a saved draft off a UAT tenant, or every issue of this piece was parked at reproduce",
+      "next": [
+        "sweep"
+      ]
+    },
+    {
+      "id": "sweep",
+      "howto": "nodes/sweep.md",
+      "does": "the same fault looked for in the solution's other automations: each match fixed and re-run on seed records when the person says so, or parked with a reason, and the sweep check passed",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "runWhen": "Run when the fault is in something other things share too (a shared module, card or field, or an automation or AI agent other pages or automations use), or the person asked to look for the same bug elsewhere; a one-off fault in one place skips it, and finish offers it",
+      "next": [
+        "finish"
+      ],
+      "skip": "every issue of this piece was parked at reproduce, so it has nothing to fix"
+    },
+    {
+      "id": "retry",
+      "howto": "nodes/retry.md",
+      "does": "a retry for the issues a retest or a sweep match still shows, through this piece's own plan: one automation task holding every issue of the round",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "onFail": true,
+      "next": [
+        "retest"
+      ]
+    },
+    {
+      "id": "escalate",
+      "howto": "nodes/escalate.md",
+      "does": "an issue a step cannot close (its rounds used, an outside system at fault, or a cause in another entity): the person accepts it, parks it, asks for one more round, or stops",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": false,
+      "onFail": true,
+      "next": [
+        "retry",
+        "finish"
+      ]
+    },
+    {
+      "id": "finish",
+      "howto": "nodes/finish.md",
+      "does": "this piece's part of the closing summary; the front door finishes the run and its plans",
+      "group": "shared",
+      "own": "writes this piece's lines for the closing summary in its summary.md: each issue's cause layer, fix and verdict, the before and after runs, the callers checked, the deploy and the same bug elsewhere",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": []
+    }
+  ],
+  "back": [
+    {
+      "from": "retest",
+      "to": "retry",
+      "limit": 2,
+      "per": "issue"
+    },
+    {
+      "from": "sweep",
+      "to": "retry",
+      "limit": 2,
+      "per": "issue"
+    }
+  ]
+}

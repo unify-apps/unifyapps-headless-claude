@@ -2,7 +2,7 @@
 
 Two loops file tickets by this reference: the Test Studio ticket loop, whose
 input is a triage firing's confirmed reds, and the web app design critic
-(`/ua:app-design-critic-loop`, § Tickets), whose input is a review's merged
+(`app-design-critic-loop`, § Tickets), whose input is a review's merged
 issues. Everything below binds both; where the critic's input differs (issue
 IDs in place of execution ids, its own fingerprint prefix and scripts), its
 own reference says so. Both read and write the same tickets contract, so a

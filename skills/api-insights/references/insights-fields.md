@@ -17,11 +17,12 @@ Everything a read of Insights or Settings needs at field level. Facts marked
 
 ## What one call row holds
 
-`list_api_calls` returns the short form. `get_api_call` returns everything.
+No tool reads a single row: `get_api_insights` only counts them. This is what
+the screen's "Run History" list shows, and what a row it opens shows.
 
-| What | `list_api_calls` | `get_api_call` | Notes |
+| What | Run History list | one row opened | Notes |
 |---|---|---|---|
-| call id | yes | yes | Give it to `get_api_call` as `callId`. |
+| call id | yes | yes | |
 | time the call came in | yes | yes | Rows are newest first by this time. |
 | time the answer left | – | yes | |
 | method | yes | yes | |
@@ -72,10 +73,10 @@ with that response's status instead of 500.
 
 ## Success, failure and policy violation
 
-- **Success** (`succeeded` in `get_api_traffic`): status 200 to 399. Redirects count as successes.
-- **Failure** (`failed` in `get_api_traffic`): status 400 or more, except 429. This holds every policy refusal that is not a 429, and 403s from IP lists and CORS.
-- **Policy violation** (`policyBlocked` in `get_api_traffic`): status 429 only.
-- **`onlyFailures`** on `list_api_calls`: status 400 or more, 429 included. It holds both of the counts above.
+- **Success** (`successes` in `get_api_insights`): status 200 to 399. Redirects count as successes.
+- **Failure** (`failures` in `get_api_insights`): status 400 or more, except 429. This holds every policy refusal that is not a 429, and 403s from IP lists and CORS.
+- **Policy violation** (`policyViolations` in `get_api_insights`): status 429 only.
+- **`errorRate`** in `get_api_insights`: failures divided by calls, so 429s are left out of it.
 
 The screen puts its "3xx Redirect" tile under "Failed API Requests", but the
 tile counts successes. Its "4xx Client" tile leaves 429 out.
@@ -108,12 +109,12 @@ Every tile and chart uses the screen's date range and filter.
 | "Top Collections by Request Count" | a table of API Groups with calls, failures, successes and policy violations | Pages as you scroll. |
 
 The screen fetches the count tiles' change against the same length of time
-just before, but does not show it. `compareToPrevious` gives it. When nothing
+just before, but does not show it. To get it, read `get_api_insights` once more for the window just before. When nothing
 changed, the change is 0 %. Otherwise, when the earlier value was zero it is
 +100 %, and when the new value is zero it is −100 %.
 
-The screen's time tiles leave out 4xx calls. `get_api_traffic` counts every
-call in its averages, 4xx included, and says so. So its times can differ from
+The screen's time tiles leave out 4xx calls. `get_api_insights` counts every
+call in `avgMs` and `slowestMs`, 4xx included. So its times can differ from
 the screen's.
 
 ## The screen's filters and call list
@@ -121,7 +122,7 @@ the screen's.
 - **Date range.** Presets run from today to the whole lifetime of the data, plus a custom range. The default is the last 7 days, today included. There is no "last hour" preset, so a person needs a custom range for it.
 - **Filter button.** One free filter over the row's fields. There is no API Group, API or client picker: a person narrows by the API Group path, the API path, or the client.
 - **Run History.** Opens from "View Requests" on the "Total API Requests" tile, with the same range and filter. Columns: Executed On, Endpoint Name, Status, Execution Time, Method, Path, Resource Type, API Collection. It searches by path. A row opens four tabs: Headers, Payload, Response and Timing.
-- **Never shown on the screen:** a call's trace id and its client. To find a call by trace id, use `list_api_calls`.
+- **Never shown on the screen:** a call's trace id and its client. No tool finds a call by trace id; `get_api_insights` splits by client id with `operation` `clients`.
 
 ## What each settings field does
 

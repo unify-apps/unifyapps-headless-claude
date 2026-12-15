@@ -144,9 +144,8 @@ not improvise a workaround through another surface.
 
 ## What has been checked, and what has not
 
-**The tools have never run.** The `api-gateway` server does not exist, so every
-tool line above describes a planned tool, and the job above has not been
-carried out end to end.
+**The `api-gateway` server serves every tool line above.** The job above has
+not yet been carried out end to end.
 
 **Checked against the platform's behaviour, never seen on a live call:** the run
 order, the given-back counts, the counter for each place, the smallest timeout,

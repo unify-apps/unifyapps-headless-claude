@@ -6,6 +6,7 @@ import { UaError, normalizeTenant, SOLUTION_ID } from '../lib/contracts.mjs';
 import { parseEntityInput } from '../lib/entity-target.mjs';
 import { UA_HOME } from '../lib/session-paths.mjs';
 import { folderAssociations } from './folder-layout.mjs';
+import { clientHost, UNIFYAPPS_HOST } from '../lib/client-host.mjs';
 
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -23,6 +24,7 @@ export function folderHoldsSolution(folder) {
 
 // The Claude desktop app has no terminal, so the handoff message is worded for it.
 export function claudeApp(env = process.env) {
+  if (clientHost(env) === UNIFYAPPS_HOST) return UNIFYAPPS_HOST;
   return env.CLAUDE_CODE_ENTRYPOINT === 'claude-desktop' ? 'desktop' : 'terminal';
 }
 

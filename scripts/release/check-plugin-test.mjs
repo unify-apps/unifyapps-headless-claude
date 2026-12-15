@@ -37,6 +37,17 @@ const CASES = [
   ['a plugin module that does not load', 'servers', 'START_FAILED', { plugin: (copy) => fs.writeFileSync(path.join(copy, 'scripts/lib/destructive.mjs'), 'not code(') }],
   ['the home folder is a file', 'home', 'FOLDER_BLOCKED', { before: ({ home }) => { fs.rmSync(home, { recursive: true }); fs.writeFileSync(home, ''); } }],
   ['sessions.json broken', 'home', 'SAVED_STATE_BROKEN', { before: ({ home }) => fs.writeFileSync(path.join(home, 'sessions.json'), '{bad') }],
+  ['a hook script removed', 'files', 'FILES_MISSING', { plugin: (copy) => fs.rmSync(path.join(copy, 'scripts/hooks.mjs')) }],
+  ['every program it needs', 'programs', null, {}],
+  ...(WINDOWS ? [] : [['bash missing', 'programs', 'PROGRAM_MISSING', { env: { PATH: '/nowhere' } }]]),
+  ['every website open', 'websites', null, {}],
+  ['a website one part needs blocked', 'websites', null, { network: { github: 'ECONNREFUSED' } }],
+  ['a website everything needs blocked', 'websites', 'WEBSITE_BLOCKED', { network: { github: 'ECONNREFUSED' }, plugin: (copy) => {
+    const file = path.join(copy, 'scripts/lib/outside-needs.mjs');
+    fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace("'api.github.com': { stops: 'one feature'", "'api.github.com': { stops: 'everything'"));
+  } }],
+  ['the sign-in kept in a file', 'signin-store', null, {}],
+  ...(WINDOWS ? [] : [['the sign-in store cannot be read', 'signin', 'SIGN_IN_READ_FAILED', { env: { PATH: '/nowhere', UA_COOKIE_STORE: 'secret-service' } }]]),
   ['the app never started a server', 'app', 'APP_NEVER_STARTED', {}],
   ['the app started one and said nothing', 'app', 'APP_DID_NOT_CONNECT', { before: record({}) }],
   ['a server failed in the app', 'app', 'SERVER_PROBLEM', { before: record({ connectedAt: 'x', problem: { step: 'list tools', message: 'no' } }) }],
@@ -74,7 +85,7 @@ try {
     let check = CHECK;
     if (plugin) {
       const copy = path.join(base, `plugin-${i}`);
-      for (const part of ['.claude-plugin', 'scripts', 'skills/check-plugin', 'hooks', 'package.json']) fs.cpSync(path.join(ROOT, part), path.join(copy, part), { recursive: true });
+      for (const part of ['.claude-plugin', 'scripts', 'skills/check-plugin', 'skills/native-loops/native-device-pool/scripts', 'hooks', 'package.json']) fs.cpSync(path.join(ROOT, part), path.join(copy, part), { recursive: true });
       plugin(copy);
       check = path.join(copy, 'skills/check-plugin/scripts/check-plugin.mjs');
     }

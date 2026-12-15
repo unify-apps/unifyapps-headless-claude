@@ -1,5 +1,5 @@
 // Custom code correctness (CODE): conditions and expressions the runtime evaluates.
-import { blockTarget, isBinding, isPlainObject, liveActions, oncePerTarget, pageTarget } from './shared.mjs';
+import { blockTarget, isBinding, isPlainObject, listOf, liveActions, oncePerTarget, pageTarget } from './shared.mjs';
 
 // The leaf operators the platform's condition parser accepts. A name outside them throws, and the
 // whole condition tree reads false.
@@ -51,6 +51,19 @@ const FLAG_PATHS = [
   ['component.content.readonly', block => block.component?.content?.readonly],
 ];
 
+// The CSS a block's attribute can be selected from: every walked block's own CSS, and the page's
+// and the app's header and footer code with their <script> blocks cut out. A script is not CSS: an
+// attribute only a script reads is a hook for code drawing what a block should draw.
+const SCRIPT_BLOCKS = /<script\b[\s\S]*?<\/script>/giu;
+function pageCss(page, app) {
+  const sides = customCode => ['header', 'footer'].map(side => String(customCode?.[side] ?? '').replace(SCRIPT_BLOCKS, ''));
+  const onBlocks = page.walk.order.map(id => page.blocks[id]?.additional?.customCSS).filter(css => typeof css === 'string');
+  return [...onBlocks, ...sides(page.record?.properties?.customCode), ...sides(app.record?.properties?.customCode)].join('\n');
+}
+const escapeRegExp = text => text.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+// `[data-x]`, `[data-x='y']` or `attr(data-x)`: the two ways CSS reads an attribute.
+const selectsOn = (css, key) => new RegExp(`(?:\\[\\s*|attr\\(\\s*)${escapeRegExp(key)}(?![\\w-])`, 'iu').test(css);
+
 export const codeChecks = [
   {
     id: 'operators-condition-menu-unknown-one',
@@ -72,6 +85,27 @@ export const codeChecks = [
       const inActions = liveActions(page).filter(({ action }) => isRawLogic(action.runCondition))
         .map(({ target, eventType, action }) => raw(target, `the runCondition of the ${action.actionType} action on ${eventType}`));
       return oncePerTarget([...onBlocks, ...inActions]);
+    },
+  },
+  {
+    id: 'give-block-data-attribute-only',
+    run: (page, app) => {
+      const css = pageCss(page, app);
+      const unread = new Map();
+      let blocks = 0;
+      for (const id of page.walk.order) {
+        const keys = listOf(page.blocks[id]?.additional?.htmlAttributes).map(pair => String(pair?.key ?? '').trim())
+          .filter(key => /^data-/iu.test(key) && !selectsOn(css, key));
+        if (keys.length) blocks += 1;
+        for (const key of new Set(keys)) unread.set(key, (unread.get(key) ?? 0) + 1);
+      }
+      if (!blocks) return [];
+      const named = [...unread].sort((a, b) => b[1] - a[1]).map(([key, count]) => `${key} on ${count}`);
+      const shown = named.length > 5 ? `${named.slice(0, 5).join(', ')} and ${named.length - 5} more` : named.join(', ');
+      return [{
+        target: pageTarget(page),
+        evidence: `${blocks} block${blocks === 1 ? ' carries' : 's carry'} a data-* attribute no block CSS or <style> selects on (${shown}); drop it, or draw the data with a Chart, Repeatable or Table block`,
+      }];
     },
   },
 ];

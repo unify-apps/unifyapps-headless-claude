@@ -8,20 +8,20 @@ import { syncSolutionSkills } from './skill-sync.mjs';
 import { callSolutionTool } from '../platform/solution-mcp.mjs';
 import { SYNC_FILE } from './folder-layout.mjs';
 
-// The refusals that end the read: a sign-in that ran out, and a person the
-// tenant refuses UnifyApps Headless's tools to (the direct read would slip past that
-// check). Everything else a tool call can fail with (an older llm-tools without
+// The refusals that end the read: a sign-in that ran out, a person the
+// tenant refuses UnifyApps Headless's tools to, and a permission check the tenant could not
+// finish (the direct read would slip past that check). Everything else a tool call can fail with (an older llm-tools without
 // the tool, a route not served, a 5xx, a timeout) sends the read to the direct
 // entity API, which is the path every tenant served before the tool existed,
 // with its own retries and errors.
-const FINAL_REFUSALS = new Set(['AUTH_EXPIRED', 'PERMISSION_REQUIRED']);
+const FINAL_REFUSALS = new Set(['AUTH_EXPIRED', 'PERMISSION_REQUIRED', 'MODULE_DISABLED']);
 
 /** The same five reads, made by the tenant's `get_solution` tool. Null when the tenant cannot make them. */
 async function fetchThroughTool({ service, solutionId, sessionId }) {
   let toolAnswer;
   try { toolAnswer = await callSolutionTool(service.host, 'get_solution', { id: solutionId }, { sessionId, solutionId, home: service.home }); }
   catch (error) {
-    if (FINAL_REFUSALS.has(error?.code)) throw error;
+    if (FINAL_REFUSALS.has(error?.code) || error?.details?.refusalUnchecked) throw error;
     return null;
   }
   // The tool read the tenant and found no such solution: the direct reads would say the same.

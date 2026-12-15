@@ -1,0 +1,20 @@
+{
+  "loop": "app-discover-test-loop",
+  "about": "The steps of one app piece of a test-loop discover run: the manual test cases of one WEB app (no-code, or a Code Builder app), written from its PRD (and on the walk way from a walk of the live app too), each citing the requirement and acceptance ids it proves or the behaviour the walk saw, and reviewed by the person in one HTML page until every case is approved or rejected. The front door (test-loop) does the routing, the requirement, the scope and the closing summary. It writes nothing to Test Studio and never changes the app. Each step the loop does has its how-to in nodes/<step>.md and writes its proof to R/<piece>/proofs/<step>.json.",
+  "builds": ["app"],
+  "makesNew": false,
+  "ways": {
+    "prd": "the app's PRD, narrowed or added to by flows, a ticket or a document the ask names",
+    "walk": "the PRD and a walk of the live app first (--walk, or Walk: walk in the app's design contract), whose scenarios come in as walked cases"
+  },
+  "nodes": [
+    { "id": "start", "howto": "nodes/start.md", "does": "the app's platform, slug and this firing, as the front door's start opened the run", "group": "shared", "own": "confirms the app is a WEB app with loops platform (a mobile app's cases are the native discover test loop's), names its tests folder and makes the firing id and folder", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the app this piece tests and its way in, as the front door wrote them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["read"] },
+    { "id": "read", "howto": "nodes/read.md", "does": "the app's design contract filled from the ask, the folder and the file, only its empty fields with no default asked, in one question, and written back whole; then the PRD and the added input, the existing cases, the app's pages, paths and menu, the route map, the test data and the app's Test Studio cases by name, the reads that wait on nothing started together", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["walk", "author"] },
+    { "id": "walk", "howto": "nodes/walk.md", "does": "the Test Studio discover loop walks the published app, and its proposed scenarios come in as walked cases beside the PRD ones", "skip": "the app is not published, so it cannot be walked: the cases come from the PRD alone", "group": "work", "ways": ["walk"], "phase": "before-yes", "runs": "foreground", "required": true, "next": ["author"] },
+    { "id": "author", "howto": "nodes/author.md", "does": "one helper per group of pages writes the PRD-cited cases, merged into cases.json with every existing id kept, and checked until the check passes", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["review"] },
+    { "id": "review", "howto": "nodes/review.md", "does": "the review page opened in the person's browser, its downloaded decisions applied, and the cases changed and reviewed again until every case is approved or rejected, or the person stops", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "nodes/approve.md", "does": "no plan saved: discovering cases writes only the app's tests folder", "group": "shared", "own": "writes a skipped proof, since discovering cases saves no plan, after the one question when the person asked to see the plans first", "skip": "a discover piece changes nothing on the tenant, so it saves no plan", "autoSkip": true, "phase": "after-yes", "runs": "foreground", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "nodes/finish.md", "does": "the approved cases written as the scenario list, the firing's ledger row, and this piece's part of the closing summary", "group": "shared", "own": "renders cases.md from the approved cases, records the firing in the app's loop ledger, and writes this piece's lines with the counts and the next command", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

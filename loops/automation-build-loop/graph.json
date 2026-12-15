@@ -1,0 +1,253 @@
+{
+  "loop": "automation-build-loop",
+  "about": "The steps of one automation piece of a build run: what exists, the design and the piece's draft tasks before the yes (with checks off, one short draft instead); after it the build through the piece's own plan, a test run per acceptance line on seed records, the best-practice report, and the optional deploy with its proof on the real trigger. Objects and fields it needs are their own object-build-loop piece; routing, the requirement, saving the piece's plan and the yes when the person asks to see the plans, the seed-record cleanup, PRD updates, the ticket write-back and the closing summary are the front door's.",
+  "builtBy": ["build", "deploy"],
+  "builds": [
+    "automation"
+  ],
+  "ways": {
+    "ticket": "a ticket of the automation, or the ticket file the front door wrote: its trigger, contract, steps and given-then acceptance lines, and the PRD ids it cites",
+    "words": "the automation as the person said it, a PRD line or its name: its acceptance lines written in the PRD's given-then shape and shown at the yes"
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "does": "the run folder, the solution and health, as the front door's start did them",
+      "own": "loads the automation and object tools in one ToolSearch, runs the start check for this loop, and records its data row: one get_records with limit 1 on each object the automation reads and one read of each connection it uses",
+      "group": "shared",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "scope"
+      ],
+      "howto": "nodes/start.md"
+    },
+    {
+      "id": "scope",
+      "does": "what this piece builds or changes and the run-or-skip call of each optional step, as the front door wrote them",
+      "group": "shared",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "context",
+        "draft"
+      ]
+    },
+    {
+      "id": "context",
+      "does": "what exists, read only: the automation's contract and what it calls (cache wf --contract, then --deps), each object it reads or writes (cache obj), one find_workflow_examples for the pattern, the PRD of the app it serves, and the connection and test recipient of each send",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "run": "checks" },
+      "next": [
+        "design"
+      ],
+      "howto": "nodes/context.md"
+    },
+    {
+      "id": "design",
+      "does": "the automation's trigger, contract and steps, and its acceptance lines in given-then shape (a ticket's word for word), written for the yes with the seed records they need, the test recipient of each send and whether it deploys",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "run": "checks" },
+      "next": [
+        "plan"
+      ],
+      "howto": "nodes/design.md"
+    },
+    {
+      "id": "plan",
+      "does": "this piece's draft tasks for its own plan, written before the yes in its tasks.json: automation-shell then automation for the automation agent (never a deploy or record task: the automation task seeds its own test records and runs each acceptance line itself), a manual task for a connection made by hand, and a called automation before its caller",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "run": "checks" },
+      "next": [
+        "approve"
+      ],
+      "howto": "nodes/plan.md"
+    },
+    {
+      "id": "draft",
+      "does": "with checks off, this piece's short tasks and spec drafted at once from the brief and the scope, in place of context, design and plan: one automation task with what to build, the objects and fields it uses from the objects piece's draft, the test it runs itself on records it seeds (sends to the signed-in person), on a UAT tenant its own deploy once the tests hold, and the deploy line. Nothing changes on the tenant",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "skip": "checks" },
+      "next": [
+        "approve"
+      ],
+      "howto": "nodes/draft.md"
+    },
+    {
+      "id": "approve",
+      "does": "the front door's approve: this piece's own plan saved and started, its tasks held until the pieces it depends on are built (asked for a yes first only when the person asked to see the plans); a deploy on a UAT tenant rides on the plan",
+      "group": "shared",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "baseline"
+      ]
+    },
+    {
+      "id": "baseline",
+      "check": true, "does": "a change to an automation that exists: one test run of today's version on seed records, its run id and output kept as what it does before the build",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "next": [
+        "build"
+      ],
+      "howto": "nodes/baseline.md"
+    },
+    {
+      "id": "build",
+      "does": "the automation agent builds the shell and the logic through the piece's own plan and runs each acceptance line as a test run on records it seeds, each report with its read-back (open_workflow for the code, describe_callable_workflow for the contract); its test records go in the run's undo log for the cleanup",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": true,
+      "next": [
+        "prove"
+      ],
+      "howto": "nodes/build.md"
+    },
+    {
+      "id": "prove",
+      "check": true, "does": "a test run of the saved draft per acceptance line on seed records named with the run's prefix, every step inspected and the records and outputs read back, each line judged pass or fail",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": true,
+      "next": [
+        "best-practice"
+      ],
+      "howto": "nodes/prove.md"
+    },
+    {
+      "id": "best-practice",
+      "check": true, "does": "the best-practice report of the automation once every line passed: a finding it marks as an error blocks, a warning goes in the summary",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": true,
+      "next": [
+        "run-once"
+      ],
+      "howto": "nodes/best-practice.md"
+    },
+    {
+      "id": "run-once",
+      "howto": "nodes/run-once.md",
+      "does": "runs the proven draft once on the real data and keeps what it writes: the one run a load automation exists for",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "runWhen": "Run only when this piece loads rows another piece's object needs, once, on the real data; skip for an automation that runs on its trigger or is called.",
+      "next": [
+        "deploy"
+      ]
+    },
+    {
+      "id": "deploy",
+      "does": "the deployed version read back: with checks off on a UAT tenant the build task deployed it itself once its tests held (its Deploy: line, covered by the piece's plan); otherwise the deploy as one more plan task for the automation agent, added with plan revise --impact major, covered by the piece's plan on UAT and asked on its own first off UAT",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "runWhen": "Run when the automation must react to real events (its trigger or schedule) or be called by a page, an AI agent or another automation; skip only for a one-off load that run-once runs as a draft, or when the person asked to keep it a draft.",
+      "next": [
+        "real-event"
+      ],
+      "howto": "nodes/deploy.md"
+    },
+    {
+      "id": "real-event",
+      "check": true,
+      "does": "a deployed line through the trigger itself: a callable run on the deployed version, or a record change on fresh seed records and up to 6 minutes for the run it starts; no run in time, or a schedule, ends the piece cannot prove here, with the steps to check it elsewhere",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "next": [
+        "finish"
+      ],
+      "howto": "nodes/real-event.md"
+    },
+    {
+      "id": "fix",
+      "onFail": true,
+      "does": "one fix task for the part at fault of a failed line or a blocking finding, on the piece's own plan (plan revise, the same builder), run inside the check that found it; the piece then proves again from prove",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "next": [
+        "prove"
+      ],
+      "howto": "nodes/fix.md"
+    },
+    {
+      "id": "escalate",
+      "onFail": true,
+      "does": "a line or finding that used its fix rounds goes to the person once: accept as is, one more round, or stop with it listed as open",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": false,
+      "next": [
+        "fix",
+        "finish"
+      ],
+      "howto": "nodes/escalate.md"
+    },
+    {
+      "id": "finish",
+      "does": "this piece's summary lines; the front door finishes the run",
+      "own": "writes this piece's lines for the closing summary: each line's verdict with its run ids, accepted and open lines, deployed to which environment or not, cannot prove here, the PRD version and the ticket",
+      "group": "shared",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [],
+      "howto": "nodes/finish.md"
+    }
+  ],
+  "back": [
+    {
+      "from": "prove",
+      "to": "fix",
+      "limit": 2,
+      "per": "line"
+    },
+    {
+      "from": "best-practice",
+      "to": "fix",
+      "limit": 2,
+      "per": "issue"
+    },
+    {
+      "from": "real-event",
+      "to": "fix",
+      "limit": 2,
+      "per": "line"
+    },
+    {
+      "from": "run-once",
+      "to": "fix",
+      "limit": 2,
+      "per": "piece"
+    }
+  ]
+}

@@ -80,12 +80,13 @@ reading two tickets reads the same shape.
 ## The hand-over
 
 A `changed` verdict, or a red in the re-run on a case no in-scope ticket
-names, is a failure nobody has judged. The loop starts
-`/ua:app-test-triage-loop <runId> for <app URL>` on the re-run, then,
-once that firing's judge has passed, `/ua:app-test-ticket-loop --from
-<its firing id> for <app URL>`, which groups the reds by root cause and
-asks the person before it files. The hand-over is the same two commands a
-person would type, so this loop never files a ticket itself. The analyse
+names, is a failure nobody has judged. The loop loads
+`ua:app-test-triage-loop` with the Skill tool, with `<runId> for <app URL>`,
+on the re-run. Once that firing's judge has passed, it loads
+`ua:app-test-ticket-loop` the same way, with `--from <its firing id> for
+<app URL>`, which groups the reds by root cause and asks the person before
+it files. The hand-over is those two loops run as written, so this loop
+never files a ticket itself. The analyse
 firing's id goes in this firing's report and firing row.
 
 ## The report

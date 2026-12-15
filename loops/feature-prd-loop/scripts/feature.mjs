@@ -13,6 +13,7 @@
 // document that still holds them.
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { appNavigation, formView, objectView, workflowContract } from '../../../scripts/lib/cache-views.mjs';
 import { approveFolder } from '../../../scripts/lib/session-paths.mjs';
 import { EDGE_VIA, ENTITY_KINDS } from '../../../scripts/lib/wiring.mjs';
@@ -480,13 +481,17 @@ function writeLedger(file, ledger) {
   fs.renameSync(tmp, file);
 }
 
-/** One row per (loop, firingId, executionId); a later upsert replaces the earlier row's fields. */
+/**
+ * One row per (loop, firingId, executionId, id); a later upsert replaces the earlier row's fields. A decision row is
+ * keyed by its own `id` (d1, m1) too, so two decisions never overwrite each other, even under one executionId.
+ */
 export function upsertRow(ledger, row) {
   if (!row || typeof row !== 'object') throw new Error('a ledger row must be an object');
-  if (!row.loop || !row.executionId) throw new Error('a ledger row needs `loop` and `executionId`');
-  const stamped = { ...row, updatedAt: new Date().toISOString() };
-  const index = ledger.rows.findIndex((existing) => existing.loop === row.loop && existing.executionId === row.executionId
-    && (existing.firingId ?? null) === (row.firingId ?? null));
+  const executionId = row.executionId ?? (row.id ? `decision:${row.id}` : null);
+  if (!row.loop || !executionId) throw new Error('a ledger row needs `loop`, and `executionId` or a decision `id`');
+  const stamped = { ...row, executionId, updatedAt: new Date().toISOString() };
+  const index = ledger.rows.findIndex((existing) => existing.loop === row.loop && existing.executionId === executionId
+    && (existing.firingId ?? null) === (row.firingId ?? null) && (existing.id ?? null) === (row.id ?? null));
   if (index === -1) ledger.rows.push(stamped);
   else ledger.rows[index] = { ...ledger.rows[index], ...stamped };
   return stamped;
@@ -593,8 +598,11 @@ export function main(argv) {
 }
 
 const invokedDirectly = (() => {
-  try { return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url).pathname); }
-  catch { return false; }
+  try { return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); }
+  catch (error) {
+    if (error?.code) return false;
+    throw error;
+  }
 })();
 
 if (invokedDirectly) {

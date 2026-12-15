@@ -16,6 +16,7 @@ import { refreshCurrentIfStale } from "../folder/solution-sync.mjs";
 import { readChatTasks, readLiveSessions, readPlans } from "../folder/solution-work.mjs";
 import { callTenantTool } from "../platform/tenant-mcp.mjs";
 import { cachedIdFor, checkpointEntityRef, isSafeEntityPart, readCachedEntity, versionedTargets } from "../folder/entity-cache.mjs";
+import { liveCountsOfPlan, loopRunsNotPassed } from "../folder/loop-runs.mjs";
 import { runsByItself } from "../lib/cache-views.mjs";
 import { carriedAudits, fixesFor, openPageTaskIds, qualityDue, validateQualityTasks } from "../lib/quality.mjs";
 import { entityTable } from "../lib/entity-links.mjs";
@@ -48,6 +49,8 @@ const actor = (ctx) => ctx.actor ?? executionActor();
 const withEmail = (ctx, who) => (ctx.state?.userEmail ? { ...who, email: ctx.state.userEmail } : { ...who });
 const session = (ctx) => ctx.state?.claudeSessionId ?? process.env.CLAUDE_CODE_SESSION_ID ?? "";
 const bad = (message) => { throw new UaError("INVALID_PLAN", message); };
+// Its own code, so a caller tells "the loop's checks have no result" from a plan that is malformed.
+const gateNotPassed = (message) => { throw new UaError("FINISH_GATE", message); };
 const tableFor = (ctx, tasks) => entityTable(ctx.state?.tenant, tasks);
 // A run that stopped before its report is not a failed build: a usage limit, an
 // HTTP 429 or a stall stops the agent, and its writes may already have landed.
@@ -625,6 +628,14 @@ function readyWhenAdditions(value, rawTasks, { touches: specTouches, releases: s
   return { releases: [...new Set(releases)], touches: [...new Set(touches)] };
 }
 
+// The live count of a loop run that runs this plan, after a report or revise moved its tasks: the count comes with
+// the event, so a build loop never has to remember to run `loops board` (workspace/loop-runs.mjs).
+function liveCountText(ctx, planId) {
+  const env = { ...process.env, CLAUDE_CODE_SESSION_ID: session(ctx) || process.env.CLAUDE_CODE_SESSION_ID || "" };
+  const counts = liveCountsOfPlan(ctx.home, planId, { env });
+  return counts.length ? `\n${counts.join("\n")}` : "";
+}
+
 async function revise(ctx, planId, flags) {
   const impact = requiredFlag(flags.impact, "--impact");
   if (!["absorbed", "major"].includes(impact)) bad("--impact must be absorbed or major.");
@@ -688,7 +699,7 @@ async function revise(ctx, planId, flags) {
   const gone = removed.length ? ` Removed, because the tasks file left them out: ${removed.join("; ")}.` : "";
   const releases = added ? ` Added to the accepted spec with the person's yes: ${[...added.touches, ...added.releases].map((line) => line.replace(/^-\s*/u, "")).join("; ")}.` : "";
   return { data: { planId, revision, impact, stats, removed, ...(added ? { readyWhenAdded: added.releases, touchesAdded: added.touches } : {}) },
-    message: `${impact === "absorbed" ? "Plan updated." : "Plan revised."}${gone}${releases}` };
+    message: `${impact === "absorbed" ? "Plan updated." : "Plan revised."}${gone}${releases}${liveCountText(ctx, planId)}` };
 }
 
 // The app type from the newest cached snapshot of a page task's app, stale or
@@ -1018,8 +1029,20 @@ function holdForQuality(picked, tasks, meta, appTypeOf) {
   return { picked: rest, hold, quality: ask && alone ? { pages } : null, heldForQuality };
 }
 
-async function ready(ctx, planId) {
+// --only names the tasks this call may send: a loop step's own tasks, so the step
+// never sends another piece's work before the loop names that piece's step. The
+// plan's other ready tasks stay pending and take no agent from this call.
+function onlyIds(flag, tasks) {
+  if (flag === undefined) return null;
+  const ids = new Set(taskIds(flag));
+  const unknown = [...ids].filter((id) => !tasks.some((task) => task.id === id));
+  if (unknown.length) bad(`--only names no task of this plan: ${unknown.join(", ")}.`);
+  return ids;
+}
+
+async function ready(ctx, planId, flags = {}) {
   const { record, meta, tasks } = await fetchPlan(ctx, planId);
+  const only = onlyIds(flags.only, tasks);
   const status = record.properties.status;
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const withUpstream = (task) => ({ task, upstream: task.dependsOn.filter((id) => byId.get(id)?.status === "done").map((id) => {
@@ -1028,7 +1051,7 @@ async function ready(ctx, planId) {
   }) });
   const open = status === "in_progress";
   const { picked, hold, quality, heldForQuality } = open
-    ? holdForQuality(pickBatches(tasks, { planId, askBeforeDeploy: askPolicy(meta), ...sessionAgents(ctx, planId) }), tasks, meta, appTypes(ctx))
+    ? holdForQuality(pickBatches(tasks, { planId, askBeforeDeploy: askPolicy(meta), ...sessionAgents(ctx, planId), only }), tasks, meta, appTypes(ctx))
     : { picked: { batches: [], needsYes: [], manual: [], busy: [] }, hold: false, quality: null, heldForQuality: [] };
   const memory = open ? await solutionMemory(ctx) : { corrections: [], decisions: [] };
   // Without --mark nothing is sent, so next holds only the pass, once it is the one step left.
@@ -1192,26 +1215,29 @@ function askLine(planId, item) {
 }
 
 // The exact next calls, in order, so the router copies instead of deciding.
-function nextSteps(planId, { status, calls = [], ask = [], notSent = [], busy = [], othersBusy = [], tally, wake = null, quality = null }) {
+function nextSteps(planId, { status, calls = [], ask = [], notSent = [], busy = [], othersBusy = [], tally, wake = null, quality = null, again = `plan ready ${planId} --mark --json`, only = null }) {
   if (status !== "in_progress") return [`The plan is ${status}; nothing is sent.`];
   const next = [...calls, ...ask.map((item) => askLine(planId, item))];
   // A task that waits on a long platform run comes back at its checkAfter time.
   const seconds = wake ? Math.max(60, Math.ceil((Date.parse(wake) - Date.now()) / 1000)) : 0;
-  const waitLine = `Wait until ${clock(wake ?? "")}: run sleep ${seconds} in the background, then run plan ready ${planId} --mark --json again.`;
+  const waitLine = `Wait until ${clock(wake ?? "")}: run sleep ${seconds} in the background, then run ${again} again.`;
   if (calls.length) return wake ? [...next, waitLine] : next;
   if (busy.length) {
     next.push(`Wait for the running agents to finish (${busy.join(", ")}). If no agent is running them, run plan reclaim ${planId} --agent-name <name> --json.`,
       ...(wake ? [waitLine] : []));
   }
   // Every agent this session may run at once works for its other plans.
-  else if (othersBusy.length) next.push(`Wait for the running agents of your other plan to finish (${othersBusy.join(", ")}), then run plan ready ${planId} --mark --json again.`);
-  else if (notSent.length) next.push(`Run plan ready ${planId} --mark --json again.`);
+  else if (othersBusy.length) next.push(`Wait for the running agents of your other plan to finish (${othersBusy.join(", ")}), then run ${again} again.`);
+  else if (notSent.length) next.push(`Run ${again} again.`);
   else if (wake && !tally.running) next.push(waitLine);
-  else if (tally.running) next.push(`Run plan reclaim ${planId} --json, then plan ready ${planId} --mark --json.`);
+  else if (tally.running) next.push(`Run plan reclaim ${planId} --json, then ${again}.`);
   // The held publish is still pending, so the plan is neither finished nor stuck
   // until plan audit settles the pass. holdForQuality asks for it only when
   // nothing else is left, so it is the one step.
   else if (quality) return [qualityLine(planId, quality.pages)];
+  // With --only the tally is of the named tasks: their being done ends the step, not the plan.
+  else if (only && !tally.pending) next.push(`Every task --only names is done.`);
+  else if (only && !ask.length) next.push(`The tasks --only names that are not done wait on tasks that are not done yet: run ${again} once those report.`);
   else if (!tally.pending) next.push(`Run plan finish ${planId} --json.`);
   else if (!ask.length) next.push(`Run plan finish ${planId} --failed --reason "No task can start." --json.`);
   return next;
@@ -1227,6 +1253,9 @@ function writeMessage(ctx, { planId, meta, template, spec, memory, agentName, ba
     askBeforeDeploy: askPolicy(meta), reportFile: files.reportFile, workFolder: files.workFolder, command, readMemoryCommand, sessionId: ctx.sessionId }),
   ctx.sessionId, files.workFolder);
 }
+
+// The same plan ready call again, with the --only it was given, for next to copy.
+const againCall = (planId, only) => `plan ready ${planId} --mark` + (only ? ` --only ${[...only].join(",")}` : "") + " --json";
 
 /**
  * plan ready --mark: the same pick as plan ready, then every batch that needs no
@@ -1248,9 +1277,10 @@ async function readyAndMark(ctx, planId, flags = {}) {
     notSent: [], busy: [], next: nextSteps(planId, { status: planStatus }) }, message: `Plan is ${planStatus}.`, exitCode: 5 });
   if (status !== "in_progress") return closed(status, tasks);
   ensureRunner(meta, ctx);
+  const only = onlyIds(flags.only, tasks);
   const agents = sessionAgents(ctx, planId);
   const { picked, hold, quality, heldForQuality } = holdForQuality(
-    pickBatches(tasks, { planId, askBeforeDeploy: askPolicy(meta), ...agents }), tasks, meta, appTypes(ctx));
+    pickBatches(tasks, { planId, askBeforeDeploy: askPolicy(meta), ...agents, only }), tasks, meta, appTypes(ctx));
   // A batch with an open question waits for the answer; its question goes to the person.
   const held = picked.batches.filter((batch) => batch.tasks.some((task) => task.question));
   const sendable = picked.batches.filter((batch) => !held.includes(batch));
@@ -1310,7 +1340,8 @@ async function readyAndMark(ctx, planId, flags = {}) {
   const tally = counts(after);
   const data = { status, counts: tally, progress: progressLine(after) + (hold ? QUALITY_PENDING : ""), send, ask, notSent, busy: picked.busy,
     ...(picked.full ? { full: true, othersBusy: agents.othersBusy } : {}),
-    heldForQuality, next: nextSteps(planId, { status, calls, ask, notSent, busy: picked.busy, othersBusy: picked.full ? agents.othersBusy : [], tally, quality,
+    heldForQuality, next: nextSteps(planId, { status, calls, ask, notSent, busy: picked.busy, othersBusy: picked.full ? agents.othersBusy : [],
+      tally: only ? counts(after.filter((task) => only.has(task.id))) : tally, quality, only, again: againCall(planId, only),
       wake: after.map((task) => (task.status === "pending" ? waitsUntil(task) : null)).filter(Boolean).sort()[0] ?? null }) };
   return { data, message: `${send.length} batches to send, ${ask.length} to ask. ${tally.done} of ${after.length} done.` };
 }
@@ -1372,9 +1403,17 @@ function resultValue(raw) {
   if (!raw || typeof raw !== "object" || Array.isArray(raw) || !raw.ids || typeof raw.ids !== "object" || Array.isArray(raw.ids) ||
       !Array.isArray(raw.readBack) || !Array.isArray(raw.unverified) || !Array.isArray(raw.notes)) bad("Task result needs ids, readBack, unverified and notes.");
   if (raw.change !== undefined && !["created", "updated", "deleted"].includes(raw.change)) bad("Task result change must be created, updated or deleted.");
+  // A builder that finds the fault is in another entity names it here and leaves it alone; the loop asks the person
+  // what to do about it, since another piece or someone else owns that entity.
+  const elsewhere = raw.causeElsewhere;
+  if (elsewhere !== undefined && (!elsewhere || typeof elsewhere !== "object" || Array.isArray(elsewhere) || typeof elsewhere.kind !== "string" ||
+      !(typeof elsewhere.name === "string" || typeof elsewhere.id === "string") || String(elsewhere.evidence ?? "").trim().length < 10)) {
+    bad("Task result causeElsewhere needs kind, a name or id, and evidence: what showed the fault is there.");
+  }
   return { ids: { ...raw.ids }, readBack: [...raw.readBack], unverified: [...raw.unverified], notes: [...raw.notes],
     ...(raw.change ? { change: raw.change } : {}), ...(raw.design !== undefined ? { design: raw.design } : {}),
-    ...(raw.review !== undefined ? { review: raw.review } : {}) };
+    ...(raw.review !== undefined ? { review: raw.review } : {}),
+    ...(elsewhere !== undefined ? { causeElsewhere: { kind: elsewhere.kind, ...(elsewhere.name ? { name: elsewhere.name } : {}), ...(elsewhere.id ? { id: elsewhere.id } : {}), evidence: elsewhere.evidence } } : {}) };
 }
 
 // Skips every pending task that waits on failedId, directly or through others,
@@ -1979,7 +2018,7 @@ async function report(ctx, planId, flags) {
   const saved = warnings.length ? ` ${warnings.join(" ")} The report is saved; do not run the command again.` : "";
   return { data: { planStatus: statusAfter, ...settled, counts: counts(tasksAfter), progress: progressLine(tasksAfter), planChanges, warnings,
     ...(stoppedEarly && list ? { fromReportFile: true } : {}) },
-    message: recordedLine(outcome, tasksAfter) + saved };
+    message: recordedLine(outcome, tasksAfter) + saved + liveCountText(ctx, planId) };
 }
 
 async function confirm(ctx, planId, ids) {
@@ -2085,6 +2124,13 @@ async function finish(ctx, planId, flags) {
         statusText = `Failed: ${reason || taskFailures(tasks)}`;
       } else {
         if (tally.pending || tally.running) bad("Plan has unfinished tasks.");
+        // A build or fix loop's plan closes only after the loop's finish gate passed: a check
+        // written only in a skill gets skipped, so the plan does not take the loop's word for it.
+        const notPassed = loopRunsNotPassed(ctx.home, ctx.sessionId);
+        if (notPassed.length) {
+          gateNotPassed(notPassed.map((item) => `Loop run ${item.id} has ${item.outcome === "refused" ? "not passed" : "not run"} its finish gate. `
+            + `Run loops run finish --run ${item.dir}, run each check it names, then plan finish again.`).join(" "));
+        }
         statusText = tally.skipped ? "Finished. Remaining optional work was skipped." : "Finished. All tasks completed.";
       }
       const specId = properties.specId ?? meta.specId;
@@ -2145,7 +2191,7 @@ export async function run(command, args = [], flags = {}, ctx) {
     if (!flags.mark && flags["agent-ids"] !== undefined) bad("--agent-ids goes with --mark.");
     if (!flags.mark && flags["no-resume"]) bad("--no-resume goes with --mark.");
     if (!flags.mark && flags.spread) bad("--spread goes with --mark.");
-    return flags.mark ? readyAndMark(ctx, planId, flags) : ready(ctx, planId);
+    return flags.mark ? readyAndMark(ctx, planId, flags) : ready(ctx, planId, flags);
   }
   // Ids may come as one comma list or as separate words: t1,t2 and t1 t2 mean the same.
   if (command === "task") return taskCommand(ctx, planId, taskIds(args.slice(1).join(",")), flags);

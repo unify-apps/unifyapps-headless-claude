@@ -88,7 +88,7 @@ function builtSoFar(task, byId) {
   return [...task.dependsOn, ...named].map((id) => byId.get(id)).filter((dep) => dep?.status === "done").map(builtLine);
 }
 
-const KIND_WORDS = { "ai-agent": "AI agent", dataset: "evaluation dataset", metric: "evaluation metric", experiment: "evaluation experiment", api: "API Platform", "env-variable": "environment variable", connector: "custom connector", "code-app": "code app" };
+const KIND_WORDS = { "ai-agent": "AI agent", dataset: "evaluation dataset", metric: "evaluation metric", experiment: "evaluation experiment", api: "API Platform", "env-variable": "environment variable", connector: "custom connector", pipeline: "data pipeline", "code-app": "code app" };
 const kindWord = (kind) => KIND_WORDS[kind] ?? kind;
 // The prompt sits inside "…" in the call the router copies, so its own words never carry a double quote or a line break.
 const flat = (text) => String(text ?? "").replaceAll('"', "'").replace(/\s+/gu, " ").trim();

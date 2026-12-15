@@ -85,7 +85,7 @@ Design is one of: `compared at <design width>`, `compared at both`, `no design`,
 
 ## Next
 
-Fix with `/ua:app-fix-loop`, this report as its input: the critical and high issues first.
+Fix with `/ua:repair-loop`, this report as its input: the critical and high issues first.
 ```
 
 ## Rules for the text

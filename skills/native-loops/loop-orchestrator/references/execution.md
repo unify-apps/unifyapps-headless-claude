@@ -1,5 +1,13 @@
 # Run execution
 
+## Contents
+
+- Settle decisions once
+- After each job
+- Prepare the job before dispatch
+- Keep ownership and priority stable
+- Bound retries and close each result
+
 Read this before dispatching work, changing priority, or judging a result.
 Use the existing board, shared brief, job state and evidence files. These
 rules do not grant new permissions or replace [approvals](approvals.md),
@@ -25,6 +33,19 @@ proved, what remains and what happens next. They do not end with a routine
 confirmation question. Independent approved work continues while an answer
 is pending.
 
+## After each job
+
+In a fix run, set the job's new state with `loops run job-state --state`
+([formats](formats.md) § Board), which prints the live count; a build run's
+jobs are its plan's tasks, so `plan report` and `plan revise` print it (else run
+`loops board`). Put the `Live count` block in
+chat exactly as printed: the table, never a one-line summary ([formats](formats.md)
+§ The live count). The closing summary carries the block `loops run finish` prints. Then do what
+the `Next:` line says: the run starts the next batch
+with no question, and goes on until every job is `done` or `parked`. `loops
+run finish` refuses a build or fix run while a job is still `in retest` or
+`left`.
+
 ## Prepare the job before dispatch
 
 Each job brief names:
@@ -38,6 +59,9 @@ Each job brief names:
   and measurable acceptance criteria. For an exploratory audit, name its
   coverage and output criteria instead of inventing a performance target.
 - The evidence paths, current checkpoint and next action.
+- The solution memory's decisions and corrections, word for word
+  (`memory get`), and any skill a decision names for this work, to load
+  before the first write. A job agent sees nothing of this session.
 
 Check the prerequisites needed by the job before starting its costly work.
 If access, editability or navigation cannot be established, record the

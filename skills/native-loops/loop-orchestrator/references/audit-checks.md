@@ -1,7 +1,7 @@
 # Audit checks
 
 How the audit stage runs, for `native-audit` and for the
-quick audit `/ua:native-fix-loop` and `/ua:app-fix-loop` run when they have
+quick audit `ua:native-fix-loop` and `ua:app-fix-loop` run when they have
 no open issues: the checks, the check agent and its brief, and the merge into a ranked board.
 
 ## Contents
@@ -115,7 +115,7 @@ its own.
    the same app-shell issue found by several groups into one (the lowest id
    kept, the others listed) and sets `bundle` issues apart for the platform side.
 2. When the test runners report their device issues, merge again.
-3. The board (`board.json`, then `loops board`): one job per group × check with
+3. The board (`loops run job-state --state`, then `loops board`): one job per group × check with
    its open issues, and in the closing block the issues ranked: `critical`
    first, then `major`, then `minor`; within a severity identity and crashes
    first, then the pages most issues touch.

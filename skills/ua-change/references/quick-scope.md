@@ -19,7 +19,7 @@ Go live for a `miss` or `stale`, and always for stored rows, connections, runs, 
 
 When the request says a graph, source, mapping, graph agent or answer is broken, follow `context-graph-repair`'s diagnosis steps before you split the fix.
 
-An app id or name that does not resolve is a wrong id, not proof the app is missing: check `entity context solution --json` for the solution's own linked apps before you tell the person it does not exist.
+An app id or name that does not resolve is a wrong id, not proof the app is missing: check `entity context solution --json` for the solution's apps (the linked ones, and the apps inside a linked package) before you tell the person it does not exist.
 
 A change no tool makes ([task-kinds.md § What each builder can do](task-kinds.md#what-each-builder-can-do)) is not built: tell the person (in a plan, `## Assumptions` says `Check this: no tool can <change>`).
 

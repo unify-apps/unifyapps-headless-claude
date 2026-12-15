@@ -156,7 +156,7 @@ your last reply with the same `review` object as one fenced JSON block.
 `status` is `ok` whether the verdict is `pass` or `fix`: the review itself
 ran. When a shot file cannot be read, the status is `failed`, with the file
 in `error`. Then run the command once; it is the only plan command you run.
-Your last reply is the line it printed, which starts with `Recorded`. If the
+Your last reply is the command's `message` line, which starts with `Recorded`. If the
 command fails twice, end your reply with the report as one fenced JSON block
 instead, so the router can record it.
 

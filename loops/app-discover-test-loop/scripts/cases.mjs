@@ -14,8 +14,9 @@
 //
 // Exit codes: 0 done (check: every case passed) · 1 check found problems, or a file was unreadable · 2 usage.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync, realpathSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { basename, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
 import { parseArgs } from 'node:util';
 
@@ -503,4 +504,12 @@ export function main(argv = process.argv.slice(2)) {
   }
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === new URL(import.meta.url).pathname) main();
+const invokedDirectly = (() => {
+  try { return Boolean(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)); }
+  catch (error) {
+    if (error?.code) return false;
+    throw error;
+  }
+})();
+
+if (invokedDirectly) main();

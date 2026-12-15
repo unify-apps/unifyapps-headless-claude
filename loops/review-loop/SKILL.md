@@ -2,96 +2,94 @@
 name: review-loop
 description: Reviews a finished app the way a demanding user and a senior designer would, in one command, before a go-live or a demo. Works out what the ask is about and runs that thing's own review to the end. On a deployed web app it runs the config review (/ua:app-config-review, the performance half) and then the live design critic loop with its sign-out, address, notifications and coverage passes, writes one ticket per root cause after one yes, and ends with one summary naming both reports and the tickets; on a mobile app it runs the native design critic loop; an AI agent's review is its experiment scorecard, an automation's its best-practice report. Use when the person types /ua:review-loop, or asks to review, critique or QA the design or UX of an app, or to check an app before it goes live, without naming a platform.
 argument-hint: "<app URL, app name or bundle id> [--pages N] [--flows 'checkout,signup'] [--page home] [--no-tickets] [--experience-only]"
-allowed-tools: Bash(node:*), Bash(bash:*), Read, Skill, AskUserQuestion, ToolSearch
+allowed-tools: Bash(node:*), Bash(bash:*), Read, Write, Skill, AskUserQuestion, ToolSearch, Agent
 ---
 
 # Review loop
 
-One front door. It works out what the ask is about, then hands the whole run
-to that thing's own review and follows it to the end. It reviews nothing
-itself and asks at most one question of its own. On a web app it is the
-go-live command: the config review for performance, the live critic for the
-experience, and the tickets. The reports it ends with are `/ua:repair-loop`'s
-input.
+One front door for every review. It finds the app the ask is about and hands
+it to the critic loop that reviews that kind of app. It reviews nothing
+itself, changes nothing on the tenant and asks at most one question of its
+own. On a web app it is the go-live command: the config review for
+performance, the live critic for the experience, and the tickets. The reports
+it ends with are `/ua:repair-loop`'s input.
 
-`T` is `node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/loop-orchestrator/scripts/loops.mjs" target`.
+Names in this file and in every how-to it links: `R` is the run folder the
+start step makes. The steps command is
+`node "${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/steps.mjs"`, written out in full
+in every call like every other command. This run's goal is `audit`: the
+start step opens it with
+`node "${CLAUDE_PLUGIN_ROOT}/loop-kit/loops.mjs" run start --goal audit --platform WEB --scope "<the ask, as the person wrote it>" --json`,
+and its start check is
+`node "${CLAUDE_PLUGIN_ROOT}/loop-kit/adapters/claude-code/preflight/start-check.mjs" run --loop review-loop --run "R"`.
 
-## Decide what it is about
+## The order
 
-1. **Read the ask.** Everything after the command: an app's URL, name, id or
-   bundle id, the critic's own flags (`--pages`, `--flows`, `--page`,
-   `--width`, `--nitpicks`), which pass through untouched, and this command's two flags:
-   `--no-tickets` (review, no ticket stage) and `--experience-only` (the live
-   critic only, no config review). Run `T "<the ask>" --verb review --kind <kind> --json`, with the kind you read the ask to be (and `--app` for an app) as [which loop](../../skills/native-loops/loop-orchestrator/references/which-loop.md) says.
-   It answers `target`, the entity when one is cached, and `command`.
-2. **Unknown** (`target: unknown`). A deployed URL that is not on the tenant,
-   or a bundle id, is a mobile app when it looks like one
-   (`com.example.app`) and a web app when it is an `https` address; say
-   which you took it for. Otherwise one AskUserQuestion, "Which app?", the
-   cached apps as options (at most four). Never guess.
-3. **No loop for it** (`command` empty, a reason). A thing with no critic:
-   say so in one line, name where its review is (the table below), and stop.
+1. **The front door's steps**, each by its how-to:
+   [start](../../loop-kit/nodes/front-door/start.md), [intake](../../loop-kit/nodes/front-door/intake.md), [scope](nodes/scope.md).
+   A review's goal and its done-when are known (a ranked report of the app as
+   a user sees it): intake asks only which app, when the ask does not say.
+2. **The piece.** `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/steps.mjs" --run "R"`
+   prints each piece: `can go` or `finished`, and its next step. For each
+   piece with a next step,
+   `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/steps.mjs" --run "R" --piece <piece>`
+   prints its chosen steps in order, each with its how-to, and the steps left
+   out with the reason. Do the next step by its how-to, with the piece's entry
+   in `R/scope.json` and its folder `R/<piece>/`, then run the same command
+   again. A run the scope handed on prints `halted`: see
+   [hand-off](nodes/scope-handoff.md).
+3. **Finish**, once the steps command prints `every piece finished` (or
+   `halted`): [finish](../../loop-kit/nodes/front-door/finish.md). Its closing
+   summary copies each piece's lines, the review's seven lines among them.
+   Nothing was changed, so there is no cleanup to offer.
 
-## Hand over
+## The rule
 
-| It is about | Runs |
-| --- | --- |
-| a deployed web app, or a Code Builder app | the web app review below |
-| a mobile app on a simulator, an emulator or a phone | `/ua:native-design-critic-loop`, as written, from its brief to its report |
-| an AI agent | no critic: tell the person its experiment scorecard is the review (`/ua:ai-agent-run-test-loop` writes it) and start no loop |
-| an automation | no critic: tell the person its best-practice report is the review (`/ua:automation-fix-loop` reads it) and start no loop |
+- A step is done when its how-to writes its proof, `R/<piece>/proofs/<step>.json`.
+  Write it only once the step's work is done, and never for a step you did
+  not do: a step with no proof is the piece's next step.
+- A review piece changes nothing in the app, so its approve saves no plan:
+  its how-to writes the proof `{ "skipped": true, "why": "A review piece changes nothing, so it saves no plan" }`.
+  No builder is sent, and `--release` sends nothing.
+- A `background` step is started and left to run: agents in one message,
+  scripts as background commands. A `foreground` step is done in this turn.
+- Never end your turn while the steps command names a step you can do now,
+  unless that step waits on the person's answer. A wait on the person is
+  always an AskUserQuestion, so the turn does not end while it waits: never
+  end it on a request in plain text, such as "sign in, then tell me".
+- A step that waits on agents it started in the background (the config
+  reviewers, the explorer and its critics, the merger) writes
+  `R/waiting.json` as `{ "on": "<the agents>", "since": "<now, ISO>" }` as
+  soon as they are sent, before it ends the turn: their reports wake you. Delete the file when the last report
+  comes, then go on. Never start a second explorer while one is at work.
+- A `problem` line is fixed before anything else: it names the file and what
+  is wrong. Never read the plugin's own code, another run's folder, or search
+  the disk to understand a step or a problem: the how-to and the line say
+  what to do; still unclear, say so and ask the person.
+- A step that finds the run cannot go on writes `R/stop.json` as
+  `{ "why": "<piece>: <what stopped it>" }`; the steps command then prints
+  `halted`: do finish. When the person asks to stop or pause, write
+  `R/stop.json` with their words and end the turn.
+- A review changes no page, setting or automation of the app. The critic's core actions with
+  test data, a ticket and a sign-out each need the person's yes, as the
+  critic's steps ask.
 
-Load each loop with the Skill tool, `ua:<command>`, and follow it as written
-with the same ask and flags. It asks its own questions; its report and
-closing counts are this command's. Say in one line which loop took the run
-and why.
+## Questions to the person
 
-## The web app review
+Ask only what a how-to says to ask: which app (scope, when the router cannot
+tell), the critic's one round of questions and its sign-in again, and the
+one yes before any ticket is filed. Every other choice has a default the
+how-to names.
 
-Three stages, in this order, each the loop's own text run to its end.
+## The end
 
-1. **The config review** (`ua:app-config-review`), unless `--experience-only`.
-   It is the performance half: it reads the stored app against the rulebook
-   and writes its report to the solution folder. Load it with a narrowed
-   ask, not the person's words: the app `T` resolved (its cached id and
-   name), `Whole app`, config review only, no fix offer, no ticket offer
-   and no hand-off. Its fix and ticket offers are skipped: the P0 and P1 go
-   into the summary's Next line instead, nothing from it is fixed in this
-   run, and the tickets of this command are the critic's, one per root
-   cause. It needs the app to
-   be one of this folder's solution (`/ua:setup`); a deployed URL whose app
-   is not cached here, or a Code Builder app, has no config review: say so
-   in one line and go on to the critic.
-2. **The live critic** (`ua:app-design-critic-loop`), from its brief to its
-   report, with the ask and the pass-through flags. Its four go-live passes
-   (the sign-out and sign-in again, the address bar and branding, the
-   notifications bell, the coverage gate) and its design pass, where the
-   app's design store holds a spec, are part of it. Give the critic
-   `--no-tickets` when this command got it.
-3. **The tickets**: the critic's own ticket stage, unless `--no-tickets`.
-   One ticket per root cause, the list shown once, filed after the person's
-   yes. When both reviews found the same defect (a page slug the rulebook's
-   slug rules flag and the critic's `url-slug` issue), it is one ticket,
-   naming the rule and the issue.
-
-End with one summary, in this shape and nothing else:
-
-```text
-Review of <app name>
-Config review: <verdict> · <P0> P0 · <P1> P1 · <path of its report>      (or: not run: <reason>)
-Experience: <critical> critical · <high> high · <minor> minor · <nitpick> nitpick · <path of the critic's report>
-Passes: auth <ran | not run: reason> · notifications <ran | not reached> · addresses <n leads> · coverage <complete | incomplete: n items>
-Design: <n> of <pages> pages compared with a design (<n> at both widths)      (or: no design)
-Tickets: <n> written in RUN/tickets/ · <n> already filed · <n> not written   (or: not written: --no-tickets)
-Next: /ua:app-fix-loop with the critic's report; the config review's P0 and P1 through /ua:app-config-review's fix offer.
-```
+The run ends when the review's summary is said, with the paths of its
+reports and of its tickets.
 
 ## Self-review
 
-The specific loop's self-review covers the run. One signal is this command's:
-when you had to ask what the ask was about, add it to the run the specific
-loop opens,
-`node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/loop-orchestrator/scripts/loops.mjs" signals add --run <its run folder> --key router-miss --stage route --reason "<what was missing>"`,
-so its self-review and the shared
-[self-review rules](../../skills/native-loops/loop-orchestrator/references/self-review.md)
-carry it.
+The finish step runs the shared
+[self-review](../../loop-kit/rules/self-review.md).
+One signal is this command's: when you had to ask what the ask was about,
+add it with
+`node "${CLAUDE_PLUGIN_ROOT}/loop-kit/loops.mjs" signals add --run "R" --key router-miss --stage route --reason "<what was missing>"`.

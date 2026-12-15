@@ -5,7 +5,7 @@ import { normalizeTenant, UaError } from '../lib/contracts.mjs';
 import { defaultTenantMcpUrl, validatedMcpBaseUrl } from '../lib/mcp-url.mjs';
 import { readCookie as readSavedCookie } from './auth.mjs';
 import { writeConfig as writeSavedConfig } from '../folder/session-registry.mjs';
-import { tenantToolContext, createBridge } from '../mcp-bridge.mjs';
+import { tenantToolContext, createBridge, refusalKind } from '../mcp-bridge.mjs';
 
 const unreachable = (host, message) => new UaError('PLATFORM_UNREACHABLE', message, { host });
 
@@ -14,9 +14,12 @@ const unreachable = (host, message) => new UaError('PLATFORM_UNREACHABLE', messa
  * `/mcp/object`), made by the CLI itself through the bridge's own code: the same base, headers,
  * cookie and JSON or SSE reply reading. Answers the tool's own JSON. A failed call throws AUTH_EXPIRED or
  * PLATFORM_UNREACHABLE. A call the signed-in person's role may not make throws
- * PERMISSION_REQUIRED, with or without `answerRefusals`: the bridge reads llm-tools' refusal for
- * the NEBULA_MCP_TOOLS permission before this sees the reply, so no caller retries it as an
- * outage. Any other call the tool refused throws PLATFORM_UNREACHABLE too, unless
+ * PERMISSION_REQUIRED, or MODULE_DISABLED when the tenant's NEBULA_MCP_TOOLS module is off, with or
+ * without `answerRefusals`: the bridge reads llm-tools' refusal for the NEBULA_MCP_TOOLS permission
+ * or module before this sees the reply, so no caller retries it as an
+ * outage. A permission or module check the tenant could not finish throws
+ * PLATFORM_UNREACHABLE with `refusalUnchecked`, in the tenant's own words, with or
+ * without `answerRefusals`. Any other call the tool refused throws PLATFORM_UNREACHABLE too, unless
  * `answerRefusals` asks for the tool's own answer back, `{ ok: false, … }` with the platform's
  * status, for a caller that tells a missing record or a stale write from an outage.
  * Explicit IDs name the call; otherwise its session comes from CLAUDE_CODE_SESSION_ID,
@@ -40,13 +43,18 @@ export async function callTenantTool({ host, route = '/mcp/solution', name, args
   // refusal, not an outage. Folding it into PLATFORM_UNREACHABLE lost that message to a
   // generic "cannot reach" — a signed-in, reachable tenant read as down.
   const moduleDisabled = (message) => new UaError('MODULE_DISABLED', message, { host: tenant });
-  const moduleGate = /does not have the `UA_MCP_TOOLS` module enabled/u;
+  const moduleGate = /does not have the `NEBULA_MCP_TOOLS` module enabled/u;
   if (/\bTool \S+ not found\b/u.test(reply.error?.message ?? '')) throw missingTool();
   if (moduleGate.test(reply.error?.message ?? '')) throw moduleDisabled(reply.error.message);
+  // A permission or module check the tenant could not finish: the direct read a caller falls back to would skip it.
+  const unchecked = (message) => new UaError('PLATFORM_UNREACHABLE', `${name} failed: ${message}`, { host: tenant, refusalUnchecked: true });
+  const isUnchecked = (message) => refusalKind({ result: { isError: true, content: [{ type: 'text', text: message }] } }) === 'unchecked';
+  if (reply.error && isUnchecked(reply.error.message ?? '')) throw unchecked(reply.error.message);
   if (reply.error) throw unreachable(tenant, `${name} failed: ${reply.error.message ?? 'MCP error.'}`);
   const text = (reply.result?.content ?? []).find((item) => item?.type === 'text')?.text;
   if (reply.result?.isError) {
     if (moduleGate.test(text ?? '')) throw moduleDisabled(text);
+    if (refusalKind(reply) === 'unchecked') throw unchecked(text);
     if (!answerRefusals) throw unreachable(tenant, `${name} failed: ${text ?? 'tool error.'}`);
     // Some tenants answer an unknown tool as a tool error rather than an MCP error.
     if (/\bTool \S+ not found\b/u.test(text ?? '')) throw missingTool();

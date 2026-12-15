@@ -7,7 +7,8 @@
 //       "which":    { "baguette": "/opt/homebrew/bin/baguette" },    // else: any command key starting with it
 //       "ports":    { "8081": true },
 //       "http":     { "http://localhost:8081/status": { "status": 200, "text": "packager-status:running" } },
-//       "mtimes":   { "/Applications/Xcode.app": 1700000000000 } }
+//       "mtimes":   { "/Applications/Xcode.app": 1700000000000 },
+//       "platform": "linux" }                                       // the OS; darwin when left out
 //     A command not in the file answers status 127 (not installed).
 //   LOOPS_FAKE_EXEC_LOG=<file>    one line per command run (fake or real), for tests.
 //   LOOPS_NOW=<ms|ISO>            the clock.
@@ -103,12 +104,14 @@ export function which(cmd) {
   }
   for (const dir of (process.env.PATH ?? '').split(path.delimiter)) {
     if (!dir) continue;
-    const file = path.join(dir, cmd);
-    try {
-      fs.accessSync(file, fs.constants.X_OK);
-      if (fs.statSync(file).isFile()) return file;
-    } catch {
-      // next
+    for (const name of process.platform === 'win32' ? [`${cmd}.exe`, `${cmd}.cmd`] : [cmd]) {
+      const file = path.join(dir, name);
+      try {
+        fs.accessSync(file, fs.constants.X_OK);
+        if (fs.statSync(file).isFile()) return file;
+      } catch {
+        // next
+      }
     }
   }
   return null;
@@ -164,6 +167,13 @@ export function nowMs() {
     if (Number.isFinite(parsed)) return parsed;
   }
   return Date.now();
+}
+
+/** The OS, as process.platform names it ('darwin' is macOS); the fake machine's `platform`, else darwin. */
+export function osPlatform() {
+  const data = fake();
+  if (data) return data.platform ?? 'darwin';
+  return process.platform;
 }
 
 export function xcodeApp() {

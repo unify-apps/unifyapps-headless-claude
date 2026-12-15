@@ -17,6 +17,13 @@ function bareFlagCheck(id, types, key, shape) {
   };
 }
 
+// An `<svg` tag, or an SVG data URI, inside a Typography's text. Typography.tsx renders MARKDOWN,
+// HTML and PLAIN_HTML values as markup, so either draws — as kilobytes of path data in the config.
+// A PLAIN_TEXT value, or one with no type, shows the characters as written and draws nothing.
+const RENDERS_MARKUP = new Set(['MARKDOWN', 'HTML', 'PLAIN_HTML']);
+const SVG_TAG = /<svg[\s>/]/giu;
+const SVG_DATA_URI = /data:image\/svg\+xml/iu;
+
 export const compChecks = [
   {
     id: 'give-commentinput-sendmessage-action-wired',
@@ -53,5 +60,16 @@ export const compChecks = [
       // The Table reads content.columns before any guard, so a missing key breaks it.
       .filter(fact => fact.content.columns === undefined || fact.content.columns === null)
       .map(fact => ({ target: blockTarget(page, fact.id), evidence: `content.columns is ${fact.content.columns === null ? 'null' : 'absent'}, so the Table throws on render; store [] for no columns` })),
+  },
+  {
+    id: 'draw-glyph-icon-image-never-svg-typography',
+    run: page => walkedFacts(page, 'Typography').flatMap(fact => {
+      const value = fact.content.value;
+      if (typeof value !== 'string' || !RENDERS_MARKUP.has(fact.content.type)) return [];
+      const tags = (value.match(SVG_TAG) ?? []).length;
+      if (!tags && !SVG_DATA_URI.test(value)) return [];
+      const what = tags ? `${tags} <svg> element${tags === 1 ? '' : 's'}` : 'an SVG data URI';
+      return [{ target: blockTarget(page, fact.id), evidence: `content.value (type ${fact.content.type}) holds ${what} in ${value.length} characters. Move it into an Icon block: a get_icon_options name if one fits, otherwise an icon from the app's Custom Icons library in content.icon: get_custom_icon_options lists them and upload_custom_icons adds your own SVG (a raw <svg> string draws nothing). A picture goes in an Image block` }];
+    }),
   },
 ];

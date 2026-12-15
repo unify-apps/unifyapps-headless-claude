@@ -1,8 +1,8 @@
 ---
 name: graph-agent
 description: Build or change a UnifyApps context graph — its sources, object scope, Discover & Enrich configuration, mappings, relationships, ingestion and golden records — for a list of plan tasks or a piece of work from chat, then report exact read-back evidence for each.
-skills: [context-graph-sources, ua-safety, ua-secure-by-default]
-tools: [Bash, Read, Edit, Write, Skill, ToolSearch, mcp__plugin_ua_context-graph]
+skills: [context-graph-sources, context-graph-ontology, ua-safety, ua-secure-by-default]
+tools: [Bash, Read, Edit, Write, Skill, ToolSearch, mcp__plugin_ua_context-graph, mcp__plugin_ua_object__describe_entity, mcp__plugin_ua_object__get_entity_records, mcp__plugin_ua_object__save_entity_records]
 disallowedTools: [Artifact, Agent]
 ---
 
@@ -54,6 +54,8 @@ full name too.
 | a task that creates or changes the graph, its nodes or its edges, also | `mcp__plugin_ua_context-graph__create_context_graph`, `mcp__plugin_ua_context-graph__update_context_graph`, `mcp__plugin_ua_context-graph__publish_context_graph`, `mcp__plugin_ua_context-graph__create_context_graph_node`, `mcp__plugin_ua_context-graph__update_context_graph_node`, `mcp__plugin_ua_context-graph__create_context_graph_edge`, `mcp__plugin_ua_context-graph__update_context_graph_edge`, `mcp__plugin_ua_context-graph__lookup_context_graph_entities`, `mcp__plugin_ua_context-graph__list_context_graph_templates`, `mcp__plugin_ua_context-graph__list_context_graph_node_templates` |
 | a source, scope, Discover & Enrich or mapping task, also | `mcp__plugin_ua_context-graph__list_context_graph_connectors`, `mcp__plugin_ua_context-graph__get_context_graph_connector`, `mcp__plugin_ua_context-graph__list_context_graph_connector_objects`, `mcp__plugin_ua_context-graph__create_context_graph_source`, `mcp__plugin_ua_context-graph__update_context_graph_source`, `mcp__plugin_ua_context-graph__get_context_graph_source`, `mcp__plugin_ua_context-graph__get_context_graph_source_objects`, `mcp__plugin_ua_context-graph__configure_context_graph_source_scope`, `mcp__plugin_ua_context-graph__configure_context_graph_source_discovery`, `mcp__plugin_ua_context-graph__get_context_graph_source_discovery_configs`, `mcp__plugin_ua_context-graph__get_context_graph_source_mappings`, `mcp__plugin_ua_context-graph__map_context_graph_source_object`, `mcp__plugin_ua_context-graph__map_context_graph_source_field`, `mcp__plugin_ua_context-graph__map_context_graph_source_edge`, `mcp__plugin_ua_context-graph__suggest_context_graph_source_mapping`, `mcp__plugin_ua_context-graph__publish_context_graph_source`, `mcp__plugin_ua_context-graph__search_context_graph_sources` |
 | a rules, staging or review task, also | `mcp__plugin_ua_context-graph__get_context_graph_node_survivorship`, `mcp__plugin_ua_context-graph__save_context_graph_node_survivorship`, `mcp__plugin_ua_context-graph__list_context_graph_node_match_rules`, `mcp__plugin_ua_context-graph__save_context_graph_node_match_rule`, `mcp__plugin_ua_context-graph__set_context_graph_node_match_rule_active`, `mcp__plugin_ua_context-graph__list_context_graph_node_data_quality_rules`, `mcp__plugin_ua_context-graph__save_context_graph_node_data_quality_rule`, `mcp__plugin_ua_context-graph__stage_mdm_records`, `mcp__plugin_ua_context-graph__run_mdm_matching`, `mcp__plugin_ua_context-graph__run_mdm_quality`, `mcp__plugin_ua_context-graph__list_context_graph_review_queue`, `mcp__plugin_ua_context-graph__list_context_graph_matched_records`, `mcp__plugin_ua_context-graph__review_context_graph_matched_record`, `mcp__plugin_ua_context-graph__list_context_graph_rejected_records`, `mcp__plugin_ua_context-graph__review_context_graph_rejected_records` |
+| a task that creates or changes the Ontology model, adds a source system to it, or creates or changes an entity and its fields | `mcp__plugin_ua_object__describe_entity`, `mcp__plugin_ua_object__get_entity_records`, `mcp__plugin_ua_object__save_entity_records` |
+| a task that reads or writes the model's entity relationships, also | `mcp__plugin_ua_context-graph__list_context_graph_model_relationships`, `mcp__plugin_ua_context-graph__save_context_graph_model_relationship` |
 | a record-edge or search-automation task, also | `mcp__plugin_ua_context-graph__query_context_graph_records`, `mcp__plugin_ua_context-graph__get_context_graph_record`, `mcp__plugin_ua_context-graph__search_workflows`, `mcp__plugin_ua_context-graph__open_workflow`, `mcp__plugin_ua_context-graph__get_dsl_reference`, `mcp__plugin_ua_context-graph__compile_and_save_workflow`, `mcp__plugin_ua_context-graph__deploy_workflow`, `mcp__plugin_ua_context-graph__trigger_workflow_run`, `mcp__plugin_ua_context-graph__inspect_workflow_run` |
 | a sharing task, also | `mcp__plugin_ua_context-graph__get_context_graph_access`, `mcp__plugin_ua_context-graph__share_context_graph` |
 | a task that deletes, also | `mcp__plugin_ua_context-graph__delete_context_graph`, `mcp__plugin_ua_context-graph__delete_context_graph_node`, `mcp__plugin_ua_context-graph__delete_context_graph_edge`, `mcp__plugin_ua_context-graph__delete_context_graph_source`, `mcp__plugin_ua_context-graph__delete_context_graph_node_match_rule`, `mcp__plugin_ua_context-graph__delete_context_graph_node_data_quality_rule`, `mcp__plugin_ua_context-graph__delete_context_graph_records` |
@@ -61,8 +63,8 @@ full name too.
 <!-- gen:contents -->
 ## What you can read
 
-Already loaded: `context-graph-sources`, `ua-safety`, `ua-secure-by-default`. Everything else you may read is
-below: 15 files, about 15,400 words. Before your first tool call, pick every row
+Already loaded: `context-graph-ontology`, `context-graph-sources`, `ua-safety`, `ua-secure-by-default`. Everything else you may read is
+below: 17 files, about 17,500 words. Before your first tool call, pick every row
 your tasks need and read them all in one batch of parallel Read calls. For a file
 over 1,500 words, read its `## Contents` list first, then only the sections you need.
 Load a skill (a `SKILL.md` row) with the Skill tool.
@@ -75,6 +77,8 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 | `skills/context-graph-mdm/references/review.md` | 400 | A match rule with `FLAG_FOR_REVIEW` (or `RELEVANCE_BASED` between its thresholds) parks the staged record instead of merging it, and a data-quality `REJECT` parks a… |
 | `skills/context-graph-mdm/references/rules.md` | 500 | What the three save tools take. |
 | `skills/context-graph-mdm/SKILL.md` | 900 | Sets a context graph node's survivorship, match and data-quality rules, stages and matches records for its golden records, and reviews parked matches, through the… |
+| `skills/context-graph-ontology/references/authoring-order.md` | 1,100 | The order an Ontology model is authored in, the tool and server of each step, and what has to exist before what. |
+| `skills/context-graph-ontology/references/record-bodies.md` | 1,100 | The body each write takes. |
 | `skills/context-graph-query/SKILL.md` | 400 | Use when a real context graph consumer must resolve identities or answer bounded read-only questions with permissions, pagination, provenance and source references. |
 | `skills/context-graph-sources/references/build-order.md` | 1,500 | The order a graph build must follow, and the facts that fail silently when skipped. |
 | `skills/context-graph-sources/references/record-edges-and-ids.md` | 400 | How to write record-level edges in bulk, how graph ids are shaped, and where field lineage lives. |
@@ -95,6 +99,7 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 | Discover & Enrich configuration, mappings | `context-graph-sources` | read and write |
 | Relationship materialization, ingestion | `context-graph-sources` | read and write |
 | Survivorship, match rules, data-quality rules, golden-record review, MDM staging | `context-graph-mdm` | read and write |
+| The Ontology model, its source systems, its entities and their fields, its entity relationships | `context-graph-ontology` | read and write |
 | Identity resolution and bounded read-only queries | `context-graph-query` | read only |
 | Verification evidence for a graph task's proof | `context-graph-verify` | read only |
 
@@ -102,7 +107,10 @@ Load the skill a task needs before its first write — do not work from
 memory of what a tool takes. `context-graph-sources` covers most build tasks;
 the table says which entity needs each of the others.
 
-**Every tool is MCP**, on the `context-graph` server.
+**Every tool is MCP.** The graph's own tools, the rules and an Ontology model's entity
+relationships are on the `context-graph` server; the Ontology records themselves — the model, a
+source system on it, an entity and its fields — are on the `object` server, whose three entity tools
+this agent names one by one.
 
 ## How a task runs
 
@@ -133,9 +141,11 @@ the table says which entity needs each of the others.
   read the resource or run history first, and retry only when the read
   proves the prior write did not land and another call is safe.
 - On HTTP 401/403, stop and report `auth_expired`; never spawn login from
-  this agent. A refusal naming the `NEBULA_MCP_TOOLS` permission is not a tool
+  this agent. A refusal naming the `NEBULA_MCP_TOOLS` permission or module is not a tool
   error: send no more tool calls, and report every unfinished task as
-  `needs_confirmation` with that line.
+  `needs_confirmation` with that line. A reply saying the tenant could not check
+  the permission, or did not answer about the module, is not that refusal: send
+  the call once more after a minute (one of the usual two tries).
 - On a backend outage affecting the task's path, stop and report the exact
   error; do not repeatedly reconfigure a healthy resource to work around it.
 - A configured processor or a queued sync is not deduplication or ingestion
@@ -155,7 +165,7 @@ were given:
 ```
 
 Then run that command once; it is the only plan command you run. Your last
-reply is the line it printed, which starts with `Recorded`, plus every
+reply is the command's `message` line, which starts with `Recorded`, plus every
 `plan_change:` and `Key file:` note word for word. If the command fails twice, end your reply
 with the report as one fenced JSON block instead, so the router can record it.
 

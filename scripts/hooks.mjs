@@ -19,10 +19,14 @@ import { buildSessionSnapshot, pendingSaveLine } from './lib/session-snapshot.mj
 import { loopsHealthLine } from './folder/loops-health.mjs';
 import { approveDelete, dropDelete, pendingSummaryShown, recordFailedYes } from './folder/delete-yes.mjs';
 import { recordClaudeProcess } from './folder/claude-process.mjs';
+import { clientHost, UNIFYAPPS_HOST } from './lib/client-host.mjs';
 import { ledgerLine } from './lib/ledger.mjs';
+import { agentContext } from './lib/agent-context.mjs';
 import { startCaffeinate, stopCaffeinate } from './folder/caffeinate.mjs';
 import { effortFor, modelFitNotice } from './folder/model-fit.mjs';
 import { checkForUpdate, updateNotice } from './lib/update-check.mjs';
+import { previewRowsFor } from './lib/preview-queue.mjs';
+import { appendPreviewRows } from './folder/preview-queue.mjs';
 
 const eventNames = new Set(['SessionStart', 'PostToolUse', 'PreCompact']);
 const scriptsFolder = path.dirname(fileURLToPath(import.meta.url));
@@ -104,9 +108,14 @@ export function handleHook(event, { envFile = process.env.CLAUDE_ENV_FILE } = {}
         : ' Read solution context with the UnifyApps Headless CLI. Recorded task results remain in the solution cache.';
     const taskLine = currentTaskLine(state.currentTask);
     const ledgerText = ledgerLine(state.ledger);
+    // Which builder holds each entity, so a fix after compaction still goes to it.
+    // Only this solution's: a page of the same name in a solution opened earlier is another page.
+    const builders = (state.builders ?? []).filter(held => (held.tenant ?? null) === (state.tenant ?? null) && (held.solutionId ?? null) === (state.solutionId ?? null));
+    const buildersText = builders.length
+      ? ` Builders: ${builders.slice(-10).map(held => `${held.entity} — ${held.agent}`).join('; ')}. Send a later fix on one of these to its builder.` : '';
     const saveLine = pendingSaveLine(state.pendingSave);
     return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext:
-      `UnifyApps Headless is already started for this Claude session ${modeLine}.${recover}${pending}${taskLine}${ledgerText}${saveLine ? ` ${saveLine}` : ''}${continueLine}` } };
+      `UnifyApps Headless is already started for this Claude session ${modeLine}.${recover}${pending}${taskLine}${ledgerText}${buildersText}${saveLine ? ` ${saveLine}` : ''}${continueLine}` } };
   }
   return null;
 }
@@ -252,12 +261,29 @@ export function recordApprovals(event) {
 
 // Shown to the person, never added to the context, and only in a folder UnifyApps Headless works in.
 function modelNotice(event) {
-  if (event.hook_event_name !== 'SessionStart' || !SYNC_SOURCES.has(event.source) || typeof event.model !== 'string') return null;
+  // The notice names Claude's models and its /model command.
+  if (event.hook_event_name !== 'SessionStart' || !SYNC_SOURCES.has(event.source) || typeof event.model !== 'string' || clientHost() === UNIFYAPPS_HOST) return null;
   try {
     const cwd = canonicalCwd(event.cwd);
     if (!homeForCwd(cwd, event.session_id) && !tenantOnlyHome(cwd, event.session_id)) return null;
     return modelFitNotice(event.model, effortFor(event.model, { cwd }));
   } catch { return null; }
+}
+
+/**
+ * A successful UnifyApps Headless write (an object batch, a workflow save or deploy, a
+ * page create or edit, an app create), by this session or one of its builder
+ * agents, puts the entity's builder or preview page in the session's preview
+ * queue, which `preview pending` hands the main session to open in the Claude
+ * desktop browser pane. The hook writes only that file: no tenant, no note.
+ */
+export function recordPreview(event) {
+  if (event?.hook_event_name !== 'PostToolUse' || !validId(event.session_id) || typeof event.cwd !== 'string') return 0;
+  if (!String(event.tool_name ?? '').startsWith('mcp__plugin_ua_')) return 0;
+  const binding = homeForCwd(canonicalCwd(event.cwd), event.session_id);
+  if (!binding?.tenant) return 0;
+  const rows = previewRowsFor({ toolName: event.tool_name, args: event.tool_input, response: event.tool_response, host: binding.tenant });
+  return appendPreviewRows(binding.sessionHome, rows);
 }
 
 export async function main() {
@@ -266,6 +292,7 @@ export async function main() {
     if (Buffer.byteLength(input) > 1_048_576) return;
     const event = JSON.parse(input);
     recordApprovals(event);
+    try { recordPreview(event); } catch { /* the live view is advice only; the links in the table remain */ }
     // The tenant bridges read this to name the session calling them after /clear or /resume.
     if (event?.hook_event_name === 'SessionStart') try { recordClaudeProcess(event.session_id); } catch { /* the bridge falls back to the folder's newest session */ }
     if (event?.hook_event_name === 'SessionEnd' && validId(event.session_id) && typeof event.cwd === 'string') {
@@ -273,6 +300,12 @@ export async function main() {
         const binding = homeForCwd(canonicalCwd(event.cwd), event.session_id);
         if (binding) stopCaffeinate(binding.sessionHome);
       } catch { /* best effort: SessionEnd must still finish */ }
+    }
+    // A helper agent's chat starts without the session's note: in the app its shell has no plugin variable either,
+    // so a builder told to run a plugin script could not find it.
+    if (event?.hook_event_name === 'SubagentStart') {
+      if (clientHost() === UNIFYAPPS_HOST) process.stdout.write(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SubagentStart', additionalContext: agentContext(UNIFYAPPS_HOST, path.dirname(scriptsFolder), { sessionId: validId(event.session_id) ? event.session_id : null }) } }) + '\n');
+      return;
     }
     let output = handleHook(event);
     let lines = [];
@@ -286,6 +319,8 @@ export async function main() {
       if (updateLine) lines.push(updateLine);
     }
     if (event.hook_event_name === 'SessionStart') {
+      // The skills were written for Claude Code: the app's agent is told what their terms mean here, and the chat's id, which its shell does not carry.
+      if (clientHost() === UNIFYAPPS_HOST && validId(event.session_id)) lines.push(agentContext(UNIFYAPPS_HOST, path.dirname(scriptsFolder), { sessionId: event.session_id }));
       // A folder with a MOBILE or WEB app gets the loops health line (the UnifyApps Headless loops). It
       // reads only local state and the cached check.
       if (process.env.UA_FAKE !== '1' || process.env.UA_LOOPS_HEALTH_TEST === '1') {

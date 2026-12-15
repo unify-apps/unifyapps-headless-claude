@@ -92,8 +92,9 @@ spinner: the arc is a button's own `appearance.loading`.
 
 One `page-bind` task per page with a data region, after the bind task that
 creates its sources, and before its `page-review`. It takes the next free
-`t<n>` id (ids are digits only). A feature on an existing page (a Sonic plan,
-one `page-bind`) puts the same lines in that task instead.
+`t<n>` id (ids are digits only). A page built in one task (a feature on an
+existing page, one `page-bind`; a WEB build loop's page, one `page-layout`
+that binds it too) puts the same lines in that task instead, after its sources.
 
 ```json
 {
@@ -119,9 +120,10 @@ page with its states in place.
 
 ## 6. Traps
 
-- **The loading states left to the layout task.** A layout task has no
+- **The loading states left to a layout task that binds nothing.** It has no
   sources yet, so it cannot write a gate's condition; `app-design` hands state
-  conditions to the bind task. The gate belongs in this task, after the bind.
+  conditions to the bind task. The gate belongs in this task, after the bind
+  (or after the sources, in a page built in one task).
 - **The loading states left to "after the build".** `app-design`'s UX layer
   runs last in a builder's session and is the step it drops. A task of its
   own, with its own proof, is what gets it built.

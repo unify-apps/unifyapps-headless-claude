@@ -110,5 +110,6 @@ of its own.
   callable. UnifyApps Headless's knowledge does not say.
 - **Not tracked:** time on a page and leaving a page. UnifyApps Headless's knowledge
   names no event for leaving a page (`onPageFocus` fires on a return).
-- **Test rows stay.** The checks' events belong to the test user; removing
-  them is a delete the person approves.
+- **Test rows stay, in a final state.** The checks' events belong to the test
+  user; removing them is a delete the person approves. A row that stays is
+  left in a state the app ignores (ended, closed), never open, live or paused.

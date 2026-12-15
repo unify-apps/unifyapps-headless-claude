@@ -6,6 +6,7 @@
 - The scenario file
 - The coverage layers
 - The variant table
+- The security table
 - Requirements from a PRD
 - Chains
 - The fixed reasons
@@ -67,8 +68,11 @@ map_): each once, by hook and label, with no inventory id and no edge. An
 app has no chrome: its frame is the frame helper's node and edges. `"provisioning"` lists the create calls
 the walk observed (`traversal.md`, _Creation walks and the request log_),
 each a recipe a scenario may name to make its setup record through the
-app's own API. Ids are `N<k>` for nodes, `E<n>` for edges, `S<k>.<n>` for
-inventory items, `S<k>.<n>/<class>` for their variants, `J<n>` for
+app's own API. `"security": "owasp-top-10:2025"`, written at kickoff unless
+the contract's security field is `none`, makes the check owe the
+security checks (_The security table_). Ids are `N<k>` for nodes, `E<n>` for edges, `S<k>.<n>` for
+inventory items, `S<k>.<n>/<class>` for their variants, `N<k>/<class>`
+and `S<k>.<n>/<class>` for security checks, `J<n>` for
 journeys and `P<n>` for recipes, so a scenario can name any of them
 without saying which layer it means.
 
@@ -147,6 +151,13 @@ or use (_The variant table_): `{ "of": "<inventory id>", "class":
 "<class>" }`, with the id also in `covers`. It is a check of its own, never
 a duplicate of the normal-use scenario.
 
+A `security` scenario checks the standard on a surface or a control
+(_The security table_): `{ "of": "<node or inventory id>", "class":
+"<class>" }`, with that id in `covers`, `feature` set to `OWASP
+security` and `scenarioGroup` to the group its class has. It may walk no
+edge, when it opens a page by its URL. It does not cover the id's own
+behaviour, which keeps its normal-use scenario or its row.
+
 A scenario whose setup needs a record the UI makes slowly or through a
 model names the recipe instead of walking the path: `"provision": [ "P1" ]`,
 and its first step says so. The check refuses a recipe the graph does not
@@ -172,9 +183,11 @@ every layer has to be complete:
 | Variants | every `<id>/<class>` of an id whose kind is in the variant table | some scenario names it as its `variant` (_The variant table_) |
 | Journeys | every journey `loop.mjs journeys` enumerates | every edge of it is in some scenario's `path`, whichever scenarios walk them (_Chains_) |
 | Requirements (with a PRD) | every `R<n>` of the graph file | some scenario lists it in `covers` (_Requirements from a PRD_) |
+| Security checks (with `security`) | every `<id>/<class>` the security table derives from the graph | some scenario names it as its `security` (_The security table_) |
 
-The Variants layer exists only when the graph records kinds, and the
-Requirements layer only with a PRD; a graph without them reads as before.
+The Variants layer exists only when the graph records kinds, the
+Requirements layer only with a PRD, and the Security checks layer only
+when the graph names the standard; a graph without them reads as before.
 An item in no scenario and in no not-covered row is **missing**, and the
 check is not complete. An item in a scenario and in a not-covered row is a
 **problem**: a row is for what has no scenario. The Coverage line counts
@@ -207,6 +220,72 @@ record exists, the state is kept), never on the model's words or an exact
 rendering. The contract's variant-kinds field adds or drops kinds for a
 run (`survey-contract.md`); a dropped kind's items go to a row, `outside
 the cap or the named areas`.
+
+## The security table
+
+A walk sees the app used as intended. The OWASP Top 10 asks what happens
+when it is not: a visitor with no session, a role on a page that is not
+its own, a payload in a field. When the graph says
+`"security": "owasp-top-10:2025"`, the check derives these checks from the
+graph's shape, and each is owed one scenario or a row:
+
+| Owed by | Class | OWASP Top 10:2025 | Scenario group | What the scenario does, and the outcome it checks |
+|---|---|---|---|---|
+| the app, on its entry node | `session:sign-out` | A07 Authentication Failures | Session | open a page, sign out through the app's own control, then press Back and reload: the sign-in screen shows, and none of the page's content |
+| the app, on its entry node | `auth:failure-message` | A07 Authentication Failures | Sign-in | on the sign-in screen, enter the test user's email with a wrong password, once: sign-in is refused, the sign-in screen stays, and the message does not say which of the two was wrong |
+| the app, on its entry node | `errors:no-technical-detail` | A10 Mishandling of Exceptional Conditions | Error handling | open an address the app does not have, and a record's address with an id that does not exist: whatever the app shows, its own not-found state or a page it sends the visitor to, shows no stack trace, query, file path or server name |
+| the app, on its entry node | `config:security-headers` | A02 Security Misconfiguration | Configuration | open the entry page and read its own response's headers from the page: `X-Content-Type-Options` is `nosniff`, `Strict-Transport-Security` is set, and framing is limited by `X-Frame-Options` or a `Content-Security-Policy` with `frame-ancestors` |
+| every walked page, on its first node | `access:signed-out` | A01 Broken Access Control | Access control | start with no session, by clearing the app's cookies and storage, or by signing out through the app's control where the test tool cannot clear them; then open the page's URL directly: the sign-in screen shows, and none of the page's content |
+| a page whose nodes list fewer roles than the run has, on its first node | `access:other-role` | A01 Broken Access Control | Access control | as a role the walk did not see on the page, open its URL directly: the app's no-access state or a redirect shows, and none of the page's content or controls. One scenario per such role, named in `roles` |
+| every id of kind `input` | `injection:script` | A05 Injection | Injection | type `<img src=x onerror=alert(1)>`, save or submit, and open every surface that shows the value: it is shown as the text typed, and the page gains no `img` element whose `src` is `x` |
+| every id of kind `input` | `injection:query` | A05 Injection | Injection | type `' OR '1'='1`: a search lists no record the text does not match, a saved value is shown as typed, and no error state shows |
+
+A check's id is its owner's id and its class, `N4/access:signed-out` or
+`S3.1/injection:script`. A page is the nodes that share a `page`; one
+the walk did not reach owes no check, since its row already says why,
+and two pages at one address (the app frame is walked at the entry's)
+owe that address's checks once.
+The scenario states its outcome structurally, from this table: the walk
+never signs out and never types a payload, so the standard is the
+evidence, the render marks the scenario `not observed by the walk, so a
+red is a finding`: read its red as a possible security bug before
+anything else. A signed-out check that reached its start through the
+app's sign-out control and still sees the page has found the sign-out
+check's bug, not one per page.
+
+Every security scenario has `feature: "OWASP security"` and the group of
+its class; the check refuses another feature or group, and refuses any
+other scenario in that feature, so the feature holds the whole security
+set and nothing else. A check the app cannot show is a row naming it
+under `security`: `not expressible: the app has no sign-in` for the
+session and access checks of a public app, `could not reach: no sign-out
+control`, `minor: <what>` for the injection checks of an input off a
+core path, `not expressible: the control takes no typed text` for the
+injection checks of an `input` that is a picker, a date field or a
+dropdown inside a form.
+
+The table covers five of the ten categories. Four (A03 Software Supply
+Chain Failures, A04 Cryptographic Failures, A08 Software or Data
+Integrity Failures, A09 Security Logging and Alerting Failures) are not
+visible to a UI test; `survey-render` lists them as needing a scan or a
+code review. A test runner opens only `https://` addresses, so a visit
+over plain HTTP cannot be tried; the `Strict-Transport-Security` header
+of the configuration check is what a test can see of A04. A06
+Insecure Design is the app's own rules (who may read whose record, what
+a limit is), which no standard can state for it: they come in as a
+PRD's requirements (_Requirements from a PRD_), and the render says so.
+So a green list is never read as a full audit. The scenarios use only
+the two payloads above, act only as the run's test users on records
+they make, try a wrong password once, and never guess a password, lock
+an account or reach another tenant's data.
+
+**Editions.** The graph names the edition its kickoff wrote, and keeps
+it: `owasp-top-10:2025`, or `owasp-top-10:2021` when the contract asks
+for that one. The checks are the same in every edition; only the
+category each answers differs (in 2021, injection is A03, and the
+headers and error checks A05), and the render
+names the graph's edition in its facts and its category table. A list
+made under an older edition says which edition is current.
 
 ## Requirements from a PRD
 
@@ -284,7 +363,10 @@ node "${CLAUDE_PLUGIN_ROOT}/skills/app-test-author/scripts/loop.mjs" survey-summ
   `#### <Scenario group>` headings with numbered entries (a scenario with
   no `module` goes under `--app`, the app's name), each entry's key in parentheses
   after its title, then the `## Coverage` table and the `## Not covered,
-  and why` table, both computed by the same check. It exits 1 when the
+  and why` table, both computed by the same check, and, when the graph
+  names the security standard, `## Security, by OWASP Top 10:2025
+  category`: each category's checks, how many have a scenario, and the
+  categories no UI test can check. It exits 1 when the
   check is not complete, and then adds a `## Problems the check found`
   section, so a list that was rendered early says so on its face.
 - `survey-sheet` writes the review sheet as a workbook, and the same
@@ -328,6 +410,9 @@ Fix the scenario file, never the graph:
 | `scenario <key> checks <n> behaviours; one per scenario` | split it: one scenario per inventory id, each with the same setup path |
 | `scenario <B> repeats scenario <A>'s check of <id> at <N> by another path` | drop B; the edges only B walked get a scenario each, checking what each edge does |
 | `scenario <key>: variant of <id>, but covers does not name it` · `<class> is not a variant class of kind <kind>` · `<id> is a <kind>, which has no variants` | fix the variant to an id the scenario covers and a class its kind has (_The variant table_) |
+| a `missing` security check `N4/access:signed-out` | write the security scenario (`security: { "of": "N4", "class": "access:signed-out" }`, with `N4` in `covers`, under `OWASP security`), or a row naming it under `security` |
+| `scenario <key>: a security scenario's feature is "OWASP security"` · `a <class> scenario's group is "<group>"` · `the "OWASP security" feature holds security scenarios only` | set the feature and the group the security table gives the class; move any other scenario to its own feature |
+| `scenario <key>: <item> is not a security check this graph owes` · `repeats scenario <A>'s security check` | name a check the table derives for that id, once per set of roles |
 | `<id> is platform chrome; remove it from the inventory and list it under chrome` | the walk numbered a control of the platform shell: take the id out of the node's inventory and `inventoryKinds` and put the control in the graph's `chrome` (the one graph correction this allows, since it records the walk's own evidence) |
 | `scenario <key>: <E> ends at <N> but <E'> starts at <N'>` | the path skips an edge or names them out of order; fix the path |
 | `scenario <key>: covers unknown id` | the id is not in any node's `inventory`; use the id the survey file numbered, or add the id to the node when the walk missed it (that is a graph correction from the walk's own evidence, the one allowed) |

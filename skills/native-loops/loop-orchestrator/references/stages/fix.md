@@ -137,6 +137,12 @@ while the page still shows the issue:
    ([builder brief](../builder-brief.md) § 1). Log the dispatch with the full brief. Keep its agent id: attempt
    n+1 goes back to it with `SendMessage` while it holds under 250k tokens,
    else to a fresh agent with a handoff (`ua:ua-change` step 3).
+   Before the dispatch, record each page of the job:
+   `ua task update --sent "<job>" --entity "<page name>" --entity-id <pageId> --agent app-agent-<job> --json`.
+   A page keeps one builder for the session (`ua:ua-change` § One builder per
+   page), so an answer `ENTITY_HAS_BUILDER` means an earlier job's builder holds
+   that page: send this job to that builder with `SendMessage` instead of
+   starting a new one, and record every page of the job under its name.
 4. **Check the report.** Only the live read-back lines it quotes count. Then
    per page, against the snapshot of step 2:
    `node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/native-lint/scripts/drift.mjs" check <pageId> --app-id <appId> --since R/jobs/<job>/drift-<pageId>.json --targets <the job's block ids>`
@@ -146,7 +152,7 @@ while the page still shows the issue:
    not a stop: the report names the version seen.
 5. **Queue the retest.** The job's fixed issues next to its report lines go to
    `R/issues/fixed-<job>-<n>.md`, then
-   `loops queue add --run <R> --kind retest --issues R/issues/fixed-<job>-<n>.md --page <first pageId> --page-name "<job>" --version draft --app <appId> --note "job <job> attempt <n>"`.
+   `loops queue add --run <R> --kind retest --issues R/issues/fixed-<job>-<n>.md --page <first pageId> --page-name "<job>" --job <job> --version draft --app <appId> --note "job <job> attempt <n>"`.
    An issue with recorded steps (its `steps` column, from the reproduce stage)
    is retested by replaying them: the same line with `--kind replay`, the
    issues with steps in their own file. A job with both queues both. The
@@ -371,7 +377,7 @@ are the same. What changes:
 - **The retest.** After the read-back: `loops cache-export <appId> <pageId> --run <R>`
   for each page the job wrote, then the retest with `--platform web` and the
   widths of its issues:
-  `loops queue add --run <R> --kind retest --platform web --issues R/issues/fixed-<job>-<n>.md --page <pageId> --page-name "<job>" --version draft --app <appId> --note "job <job> attempt <n>; widths 1440,375; path <preview path>"`.
+  `loops queue add --run <R> --kind retest --platform web --issues R/issues/fixed-<job>-<n>.md --page <pageId> --page-name "<job>" --job <job> --version draft --app <appId> --note "job <job> attempt <n>; widths 1440,375; path <preview path>"`.
   The test runner reruns the check that wrote each issue at the width it
   names; a `replay` the same way, with `--kind replay`.
 - **The fix hint's units.** CSS px at the width the issue names; a visual
@@ -394,10 +400,11 @@ On a Code Builder app (`loops platform` answered `kind: code`) a page or
 app-shell job goes to `ua:code-app-agent`; an automation, AI agent or object
 job goes to its builder as on a no-code app. The cause is found in the
 app's source (the agent reads the checkout) instead of block config, and the
-agent's report (the files changed, a clean `tsc -b`, the engine's green
+agent's report (the files changed, its clean local build, the engine's green
 push) is the job's read-back; there is no drift snapshot and no `cache
 blocks`. The retest replays the steps on the engine's preview route. Publish
-only on a yes, through `publish_code_app`.
+only on a yes, through `publish_code_app`; a MOBILE code app is never
+published: the person releases it in UnifyApps.
 
 ## Done when
 

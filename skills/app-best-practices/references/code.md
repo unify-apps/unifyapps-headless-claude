@@ -2,7 +2,7 @@
 
 Page functions, scripts, bindings and custom CSS that are correct and earn their place.
 
-130 rules: P0 1, P1 54, P2 54, P3 21.
+131 rules: P0 1, P1 55, P2 54, P3 21.
 
 ## Contents
 
@@ -71,6 +71,7 @@ Page functions, scripts, bindings and custom CSS that are correct and earn their
 - Read a block's own value in its handlers as b_<id>['value'], never self, this or bare value, which clear silently.
 - Use only preset names in formatDateByFormatType and convert ISO or epoch text to a Date first; relative presets throw on the wrong text.
 - Use /* */, never //, for comments inside {{ }}; bindings are joined onto one line and // empties the value.
+- Give a block a data-* HTML attribute only when its CSS or a page or app <style> selects on it; an attribute only a script reads is a hook for code drawing what a Chart, Repeatable or Table block should draw. (web only)
 
 ## P2
 

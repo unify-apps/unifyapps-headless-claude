@@ -124,7 +124,7 @@ yourself, then call again once.
 1. `fetch_test_cases {url, limit}` with `limit` 500. When exactly 500 come back, call again
    with the limit doubled, until fewer rows come back than asked. Save the last answer
    verbatim to `<run>/cases.json`. No case at all:
-   say the app has no tests yet (`/ua:app-test-create-loop` writes them) and stop.
+   say the app has no tests yet (`/ua:test-loop build <app>` writes them) and stop.
 2. `search_elements {url, limit, offset}` with `limit` 50, from `offset` 0 up in steps of
    50, until a page comes back with fewer than 50; every page saved, in order, as one JSON
    array in `<run>/elements.json`. It tells the script which page each element a step uses
@@ -216,7 +216,7 @@ Then tell the person, the outcome first, with the numbers the script printed:
 - each new red: the case and its failing step;
 - the report file's path;
 - for any red, the next step:
-  `/ua:app-test-triage-loop <run id> for <platform screen URL>` sorts them by cause.
+  ask "triage run <run id> for <platform screen URL>" to sort them by cause.
 
 ## Done
 

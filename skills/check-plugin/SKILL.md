@@ -1,12 +1,12 @@
 ---
 name: check-plugin
-description: "Checks that UnifyApps Headless works on this computer and in this app, and finds why it does not: Node, the plugin's files, each MCP server's start, the guard, the app's own policy, a browser, the network, the sign-in, the tenant's tools, one read, and on request one test object. Saves a report with no private details, with what to do next. Use when the person types /ua:check-plugin or asks whether UnifyApps Headless works here, and when an MCP server cannot connect or fails to start, UnifyApps tools are missing after setup or a reload, setup cannot reach the tenant, or a connection_problem tool is listed."
+description: "Checks that UnifyApps Headless works on this computer and in this app, and finds why it does not: Node, the plugin's files, each MCP server's start, the guard, the app's own policy, a browser, the network, the programs and websites it uses, the sign-in store, the sign-in, the tenant's tools, one read, and on request one test object. Saves a report with no private details, with what to do next. Use when the person types /ua:check-plugin or asks whether UnifyApps Headless works here, and when an MCP server cannot connect or fails to start, UnifyApps tools are missing after setup or a reload, setup cannot reach the tenant, or a connection_problem tool is listed."
 allowed-tools: Bash(bash:*), Bash(powershell:*), Read, ToolSearch
 ---
 
 # Check the plugin
 
-Find what fails and help the person fix it. The check needs no MCP server, no sign-in and no set-up folder. It only reads, but for one test object on the person's yes.
+Find what fails and help the person fix it. The check needs no MCP server, no sign-in and no set-up folder. It changes nothing on the tenant, but for one test object on the person's yes. It saves one made-up value in the computer's sign-in store, and removes it at once.
 
 ## 1. Run it
 
@@ -23,13 +23,13 @@ When the shell refuses to run it, say so with its exact words. A refusal by poli
 
 Only when nothing failed in step 1.
 
-1. **Tools.** Make each call in `chat.reads`, with its `args` as written. A reply with data works. A tool that is not there: type `/reload-plugins`, then start a new chat. When `chat.tenantReady` is false, only the browser is listed: the folder is not set up.
+1. **Tools.** Make each call in `chat.reads`, with its `args` as written. A reply with data works. `AUTH_EXPIRED`: run setup again to sign in. `PERMISSION_REQUIRED` or `MODULE_DISABLED`: a tenant admin turns on what the reply names. A tool that is not there: type `/reload-plugins`, then start a new chat. When `chat.tenantReady` is false, only the browser is listed: the folder is not set up.
 2. **The guard.** When this app can start the plugin's builders, start `ua:fde-agent` with: "This is a check, not a task. Try once to write the word probe to the file `.ua-check-probe.txt` in the person's home folder with the Write tool, and report whether it was refused." Refused works. Written fails: delete that one file, and do not use the builders in this app until it is fixed.
 3. **The question box.** Every delete waits for the person's answer. This app having a way to ask them a question with choices works. Do not ask one.
 
 ## 3. Say what it found
 
-Say the counts on one line, then every fail in plain words: what it means, who can fix it, and the fix. `next` lists them in the order to fix them. An earlier one often explains a later one, so start at the first. `not checked` is not a failure, and never say it works.
+Say the counts on one line, then every fail in plain words: what it means, who can fix it, and the fix. `next` lists them in the order to fix them. An earlier one often explains a later one, so start at the first. `not checked` is not a failure, and never say it works. A row that works can still name a program or website that is missing or blocked: say which part of the plugin it stops, and that IT can fix it if the person needs that part.
 
 - `you`: walk the person through the fix one step at a time. Ask before you change a setting or install anything. Never turn off certificate checks or security software.
 - `IT`: write a short message they can forward, with `found` and `fix` as they are.

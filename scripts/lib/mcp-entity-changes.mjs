@@ -248,7 +248,7 @@ function adapter(server, tool, payload, args, isError) {
   if (server === '/mcp/automation-code') {
     // llm-tools answers `{ success, response: {...} }` here since 2026-11-25; older
     // tenants answer the fields flat. Read both, or a new automation goes unseen:
-    // never linked, and never kept in its workspace.
+    // never linked to the solution, never kept in its workspace, and its cache copy never marked.
     const body = object(payload.response ?? payload);
     if (tool === 'compile_and_save_workflow' && id(body.workflowId) && version(body.version) !== undefined
       && (!isError || body.saved === true || body.wrote === true)) {

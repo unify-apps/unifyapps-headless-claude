@@ -2,7 +2,7 @@
 // and the board check that warns on a run folder with no board.json.
 import fs from 'node:fs';
 import path from 'node:path';
-import { renderBoard } from './board.mjs';
+import { liveColumnOf, renderBoard } from './board.mjs';
 import { capacity } from './capacity.mjs';
 import { nowMs } from './exec.mjs';
 import { plural, usage } from './output.mjs';
@@ -28,7 +28,7 @@ export function runLimits(config, { devices = null } = {}) {
   return { agents: sized.agents, pool, maxAttempts: limits.maxAttempts ?? 4, jobMinutes: limits.jobMinutes ?? 50 };
 }
 
-export function startRun({ solution, home, goal, platform: named = 'MOBILE', kind: namedKind = null, scope, request = null, run = null, publish = null }) {
+export function startRun({ solution, home, goal, platform: named = 'MOBILE', kind: namedKind = null, scope, request = null, run = null, publish = null, session = null }) {
   if (!GOALS.includes(goal)) throw usage(`--goal must be one of ${GOALS.join(', ')}`);
   // Any case, as health, setup and queue take it: --platform web starts a WEB run.
   const platform = String(named).trim().toUpperCase();
@@ -45,18 +45,61 @@ export function startRun({ solution, home, goal, platform: named = 'MOBILE', kin
   const file = path.join(dir, 'board.json');
   const existing = readJson(file);
   if (existing) return { data: { id, dir, resumed: true, board: file }, text: `Run ${id} already has a board (finished: ${Boolean(existing.finished)}); resume it, do not restart.` };
-  const board = { goal, platform, ...kindField, scope: String(scope), publish, platformQueue: 0, limits: runLimits(readLoopsConfig(home), { devices: readPool(home)?.devices?.length ?? null }), finished: false, jobs: [] };
+  // The session that started the run: `ua plan finish` in that session waits for this run's finish gate.
+  const board = { goal, platform, ...kindField, scope: String(scope), session, publish, platformQueue: 0, limits: runLimits(readLoopsConfig(home), { devices: readPool(home)?.devices?.length ?? null }), finished: false, jobs: [] };
   writeJson(file, board);
   appendEvent({ id, dir }, { type: 'run.start', goal, platform, ...kindField, scope: String(scope), request }, { home });
   renderBoard({ run: { id, dir } });
   return { data: { id, dir, resumed: false, board: file }, text: `Run ${id} started: ${path.join(dir, 'board.json')}` };
 }
 
-const JOB_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/u;
+// A plan id as UnifyApps Headless's plan commands answer it (`e_…`).
+const PLAN_ID = /^e_[A-Za-z0-9_]{3,80}$/u;
 
-export function writeJobState({ run, job, step, agent = null, undo = null, attempt = null, request = null }) {
+/** `run plan`: adds a plan the run runs to `plans` in board.json, which the finish gate reads. Kept once. */
+export function addPlan({ run, plan }) {
+  if (!PLAN_ID.test(plan ?? '')) throw usage('run plan needs --plan <plan id>, as plan propose or plan start answered it (e_…)');
+  const file = path.join(run.dir, 'board.json');
+  const board = readJson(file);
+  if (!board) throw usage(`no board.json in ${run.dir}: start the run with loops run start first`);
+  const plans = [...new Set([...(board.plans ?? []), plan])];
+  writeJson(file, { ...board, plans });
+  renderBoard({ run });
+  return { data: { plans }, text: `Run ${run.id} runs ${plural(plans.length, 'plan')}: ${plans.join(', ')}` };
+}
+
+const JOB_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/u;
+/** A job id is a folder name (`jobs/<job>/`): checked before anything is written or queued for it. */
+export function checkJobName(job) {
   if (!JOB_NAME.test(job ?? '')) throw usage('--job takes letters, digits, ".", "_" and "-"');
+}
+
+/**
+ * A job's row on the board, from `job-state --state`: the one way a job gets onto board.json or changes state there,
+ * so the live count never reads a hand-edited board. A state the board does not know is refused before anything is written.
+ */
+function setBoardJob({ run, job, state, agent, attempt, pages, issuesOpen, requestIds }) {
+  liveColumnOf({ job, state });
+  const file = path.join(run.dir, 'board.json');
+  const board = readJson(file);
+  if (!board) throw usage(`no board.json in ${run.dir}: start the run with loops run start first`);
+  const jobs = board.jobs ?? [];
+  const previous = jobs.find((row) => row.job === job);
+  // `since` is when the job entered its state, so a step in the same state keeps it.
+  const since = previous?.state === state ? previous.since : new Date(nowMs()).toISOString().slice(11, 16);
+  const row = {
+    ...previous, job, pages: pages ?? previous?.pages ?? null, issuesOpen: issuesOpen ?? previous?.issuesOpen ?? null, state,
+    agent: agent ?? previous?.agent ?? null, attempt: attempt ?? previous?.attempt ?? null, since, requestIds,
+  };
+  writeJson(file, { ...board, jobs: previous ? jobs.map((item) => (item === previous ? row : item)) : [...jobs, row] });
+  renderBoard({ run });
+  return row;
+}
+
+export function writeJobState({ run, job, step, agent = null, undo = null, attempt = null, request = null, state: boardState = null, pages = null, issuesOpen = null }) {
+  checkJobName(job);
   if (!step || !String(step).trim()) throw usage('job-state needs --step "<what the job just did>"');
+  if (boardState == null && (pages != null || issuesOpen != null)) throw usage('--pages and --issues-open are the job\'s row on the board: pass them with --state');
   const file = path.join(run.dir, 'jobs', job, 'state.json');
   const previous = readJson(file) ?? {};
   const state = {
@@ -64,8 +107,28 @@ export function writeJobState({ run, job, step, agent = null, undo = null, attem
     undoLog: undo ?? previous.undoLog ?? null, requests: [...new Set([...(previous.requests ?? []), ...(request ? [request] : [])])],
     updatedAt: new Date(nowMs()).toISOString(),
   };
+  // The board row first: a state the board does not know stops here, before state.json is written.
+  const boardRow = boardState == null ? null : setBoardJob({ run, job, state: boardState, agent, attempt, pages, issuesOpen, requestIds: state.requests });
   writeJson(file, state);
-  return { data: { file, state }, text: `${job}: ${state.step}` };
+  return { data: { file, state, board: boardRow }, text: `${job}: ${state.step}${boardRow ? ` · board: ${boardRow.state}` : ''}` };
+}
+
+/**
+ * `queue add --job`: the request id goes to the job's state file and, when the job is on the board, to its row's
+ * requestIds, at the moment it is queued, so neither waits for the job's next `job-state` call.
+ */
+export function addJobRequest({ run, job, requestId }) {
+  const file = path.join(run.dir, 'jobs', job, 'state.json');
+  const previous = readJson(file) ?? { job };
+  const requests = [...new Set([...(previous.requests ?? []), requestId])];
+  writeJson(file, { ...previous, requests, updatedAt: new Date(nowMs()).toISOString() });
+  const boardFile = path.join(run.dir, 'board.json');
+  const board = readJson(boardFile);
+  if (board?.jobs?.some((row) => row.job === job)) {
+    writeJson(boardFile, { ...board, jobs: board.jobs.map((row) => (row.job === job ? { ...row, requestIds: requests } : row)) });
+    renderBoard({ run });
+  }
+  return requests;
 }
 
 /** Pending undo entries of a run: the log is read by data-undo.mjs, the one owner of its format. */

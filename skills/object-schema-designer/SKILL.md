@@ -30,8 +30,11 @@ owns the platform payload and write rules.
    value. Mark required, unique, primary-key, enum, secure, and hashing behavior
    only when the accepted requirements justify it.
 6. Choose a natural primary key only when the domain supplies an unambiguous,
-   stable unique value, and list it in `required` with the other required
-   fields. Otherwise leave platform identity as the key.
+   stable unique value. Otherwise leave platform identity as the key. Every
+   primary-key field is listed in `required`, an auto-generated one included:
+   `required` means the stored object never holds that field empty, not that a
+   write has to supply its value. A schema that leaves the primary key out of
+   `required` is refused.
 7. Derive indexes from named access patterns: equality fields first, then the
    sort field, then range fields. Prefer one useful composite index over several overlapping
    indexes. Respect the platform limit of five custom indexes per object.

@@ -189,9 +189,8 @@ not improvise a workaround through another surface.
 
 ## What has been checked, and what has not
 
-**No tool here has run.** The `api-gateway` server does not exist, so nothing in
-`## The tools` works today. The walkthrough has never been carried out end to
-end. When a job arrives, say that it is not available yet.
+**The `api-gateway` server serves every tool in `## The tools`.** The
+walkthrough has not yet been carried out end to end.
 
 **Checked against the platform's behaviour:**
 

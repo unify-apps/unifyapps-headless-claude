@@ -52,7 +52,7 @@ choice over its neighbours.
   Use above a table or list the user narrows; the controls' types come from `get_app_builder_knowledge` under `blocks/filters/`.
 - **form** — A schema-driven form: fields with validation, layout and submit, from a friendly `fields` spec.
   Use for any multi-field input; single inputs bound to a variable are `text-input`/`checkbox`/`single-select`.
-- **icon** — One glyph from the platform's icon registry, sized and coloured.
+- **icon** — One glyph, sized and coloured. Use a registry name from `get_icon_options`; only when none fits, an icon from the app's Custom Icons library: `get_custom_icon_options` lists them, `upload_custom_icons` adds your own SVG, and each answers the `url` to put in `content.icon`. A raw `<svg>` string draws nothing.
   Purely decorative or informational; it fires no events on native and should not carry them on web — wrap in a tappable block instead.
 - **icon-button** — A tappable icon with variants and sizes, `onClick`, loading/disabled.
   Use for compact actions (edit, delete, close); a labelled action is `button`.
@@ -111,4 +111,4 @@ choice over its neighbours.
 - **timer** — A countdown/stopwatch that emits events on tick and completion.
   Use for time-boxed flows (OTP resend, quizzes); a static time display is `typography` with a formatted binding.
 - **typography** — All text: headings, body, captions, with variant, weight, colour, truncation and rich formatting.
-  Text goes here and nowhere else; a clickable text is `link`, an editable one is `text-input`.
+  Text goes here and nowhere else: a clickable text is `link`, an editable one is `text-input`, a glyph is `icon`, a picture is `image`. Never put `<svg>` markup in the text.

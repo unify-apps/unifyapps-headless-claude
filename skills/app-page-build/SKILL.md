@@ -6,13 +6,10 @@ description: Only for the app-agent builder agent. Builds one page of a UnifyApp
 
 # Building one page
 
-You hold ONE page: its layout, its bind, or both when they were ready
-together. A publish batch holds the publish of one app. Do not touch another
-page. Other pages are other builders' work. When your layout ran alone, its
-bind usually comes back to you later in a new message file. It goes to a new
-builder when you are busy, when a task was handed back twice, or when the
-layout's builder is unknown, and that builder knows only what your report
-hands over.
+You hold ONE page: its layout, its bind, or both: two tasks in one message, or
+one layout task whose body has `Data:` lines (§ The layout task). A publish batch holds the publish of one app. Do not touch
+another page: other pages are other builders' work. A bind sent later comes
+back to you, or to a new builder that knows only what your report hands over.
 
 Every page tool is on the `application-builder` MCP server, and every page
 call carries `host` and `interfaceId` (`create_app` and `publish_app` take
@@ -106,9 +103,9 @@ read cheaply is in the design skill's
   `sheets` (see "A refusal for unread sheets" in knowledge-reads.md).
 - `get_style_options` by key, never bare: a colour key alone, `padding` and
   `margin` alone or with small keys, the small keys together.
-- Values come from menus (`get_icon_options`, `get_style_options`,
-  `get_color_tokens`, `get_slot_options`, `get_interaction_options`), never
-  from memory.
+- Values come from menus (`get_icon_options`, `get_style_options`, `get_color_tokens`,
+  `get_slot_options`, `get_interaction_options`), never from memory; an icon the
+  registry lacks, from the app's Custom Icons library (knowledge-reads.md).
 
 ## Page edits: batch them, in a checked file
 
@@ -147,7 +144,7 @@ the plan fixed (`entity.id`).
    ([app-craft's app-look.md](../app-craft/references/app-look.md) § Store it).
    When ToolSearch finds `set_app_theme`, it becomes the app's theme
    (the `app-theme` skill). Else it goes in the app header. An `app` task on
-   an existing app does only this.
+   an existing app does only this, or puts code many pages share there.
 3. Read the app back, and the look when you stored one. Report the app
    id in `ids.entity` and the builder URL in `notes`.
 
@@ -156,7 +153,7 @@ an app. The platform makes a module's id, so the entity has none. Read
 `Last attempt` first: an id there is the module a first try made, so go on
 with it. Else call `create_global_module` with `host` and the accepted name,
 then go on from step 2 with the id it answers. Report that id in
-`ids.entity`; the pages of the module read it in `Built so far`.
+`ids.entity`; the pages of the module read it in `Built so far`. Templates, global moves, packages, restores and SSO: [references/app-changes.md](references/app-changes.md).
 
 A page layout never calls `create_app` when an app task made the app: the
 app exists before the layout starts, and its id is in the task's
@@ -179,7 +176,9 @@ breaks the flow between them. A value the line does not hold is this page's own.
 
 ## The layout task
 
-Plan your reads first (above). Then:
+A layout whose body has `Data:` lines binds the page too: steps 1 to 4 (step 3 with no sample literal; its
+`fieldKey` and `dpOn` rules still hold), then § The bind task, steps 2 to 8, in place of steps 5 to 7, in the
+same task. Plan your reads first (above). Then:
 
 1. Read the page by name (`get_app_overview`, `get_page_paths`). If it exists,
    update it; do not create a second one. When your message has a `Design`,
@@ -245,18 +244,19 @@ layout when nothing binds the page; in chat, the last task on a page with a
 1440` and `page-shot 1366`, Read both, say what you see of each region of the
 Design, and answer `firstSeen`, `signals` and `dataOrder` from the shots. A
 page whose data hangs on a page input takes it on both shots, `page-shot 1440
---input <name>=<value>`, so they show its data, not its empty state. Fix
-what they show is wrong or unfinished, then shoot and look again. What you
-saw, the shots and the answers go in your report's `design`; `plan report`
-refuses the `ok` entry without them. A second agent, which did not build the
-page, then judges your shots against the job and the Design; when it sends the
-page back, your next message lists its findings under `Review found, in your
-last shots:`.
+--input <name>=<value>`, so they show its data, not its empty state. On a
+bound page they show the real rows and values, never a sample. A source whose object has no rows shows only
+its empty state: when your body's `Check:` line allows test rows, add them as it says and name each in `notes`
+as `test row: <object id> <record id> <name>`; with no such line, add no rows, shoot the empty state and say in
+`design` that the object has no rows. Fix what the shots show is wrong or unfinished, then
+shoot and look again. What you saw, the shots and the answers go in your
+report's `design`; `plan report` refuses the `ok` entry without them. A second
+agent then judges your shots; its findings come back under `Review found`.
 
 ## What the layout report hands over
 
-The bind usually comes back to you, but it may run on a new builder. That
-builder's only view of your page is your report, so hand over every id it needs:
+The bind may run on a new builder, whose only view of your page is your
+report, so hand over every id it needs:
 
 - `ids.entity` = the page id, `ids.app` = the app id.
 - Block ids by role, as `ids` keys: `"block.list"`, `"block.row.title"`,
@@ -465,21 +465,21 @@ menu would become. Read it back with `get_navigation`.
 
 Only a `publish` task publishes. The router sends it only after every bind of
 the app is done and, when the plan asks first, after the person said yes.
-Before you publish, `entity context app <interfaceId> --save --json` is your read of
-what goes live: the interface (`navigation`, `security`, `deploymentState`
-with the deployed `entityVersion`) and every page with its blocks and data
-sources. A `hit` answers the pre-publish check: for any fact it holds, make no tool
-call before the publish. Published version history is not in the cache, so
-read it live only when the task's proof names a published version. On `miss` or `stale`, read live. Then call
-`publish_app {host, appId: <interfaceId>}`, with `deploymentNotes` saying
-what it ships (the bridge adds the plan or chat task tag at the end). A 200 is not proof: the proof is the deployment read
-back live (and the navigation when the task names it). The reply also carries
-`liveUrl` and `pageUrls`, the live address of the app and of each page; quote
-them in the report. A reply of `alreadyLive: true` means another publish already
-shipped this draft and dropped your notes: read the task's change on the live
-version and report `ok` with that read, not a failure for the missing version. For a MOBILE app, device proof belongs to this
-task only when its Proof asks for it (`app-native` § Verify a native write on a
-device).
+Before you publish, `entity context app <interfaceId> --save --json` is your read of what goes live: the
+interface (`navigation`, `security`, `deploymentState` with the deployed `entityVersion`) and every page with
+its blocks and data sources. A `hit` answers the pre-publish check. Published version history is not in the
+cache: read it live only when the task's proof names a published version. On `miss` or `stale`, read live. The
+cache's app version is too old for the publish, because every page save moves it: right before it, call
+`publish_app {host, appId: <interfaceId>, dryRun: true}`, then `publish_app {host, appId: <interfaceId>,
+expectedVersion: <its entityVersion>}` with `deploymentNotes` saying what it ships (the bridge adds the plan
+or chat task tag). On "Version changed", do the dry run and the publish once more; a second one means someone
+is saving the app now, so report `needs_confirmation` with both versions rather than publish their half-done
+work. A 200 is not proof: the proof is the deployment read back live (and the navigation when the task names
+it). The reply also carries `liveUrl` and `pageUrls`, the live address of the app and of each page; quote them
+in the report. A reply of `alreadyLive: true` means another publish already shipped this draft and dropped
+your notes: read the task's change on the live version and report `ok` with that read, not a failure for the
+missing version. For a MOBILE app, device proof belongs to this task only when its Proof asks for it
+(`app-native` § Verify a native write on a device).
 
 A wait is a read with a cap, never a clock; a `sleep` in any form is refused.
 The waits for a publish, a device or a screenshot are in the `app-verify` skill.

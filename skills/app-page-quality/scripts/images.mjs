@@ -311,7 +311,7 @@ const NETWORK_TRIES = 2;
 
 // The tenant's own answer that UnifyApps Headless may not go on — signed out, production,
 // no permission — is never an unprobed image: it stops the audit, word for word.
-export const REFUSALS = new Set(['AUTH_EXPIRED', 'PRODUCTION_BLOCKED', 'ENVIRONMENT_UNCONFIRMED', 'PERMISSION_REQUIRED']);
+export const REFUSALS = new Set(['AUTH_EXPIRED', 'PRODUCTION_BLOCKED', 'ENVIRONMENT_UNCONFIRMED', 'PERMISSION_REQUIRED', 'MODULE_DISABLED']);
 
 async function probeNetworkAddress(address, { fetchImpl, tenant, tenantFetchImpl, timeoutMs }) {
   const target = resolveAddress(address, tenant);

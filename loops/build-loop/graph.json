@@ -1,0 +1,20 @@
+{
+  "loop": "build-loop",
+  "frontDoor": true,
+  "about": "The steps of a whole build run. The front door finds the requirement, splits the ask into pieces (one per loop's job), and runs each piece through its own loop's steps and its own plan. It builds nothing itself.",
+  "builds": [],
+  "ways": {
+    "ticket": "a ticket, with its comments and pictures",
+    "design": "a Figma link, a prototype, screenshots or a reference page",
+    "words": "the ask in words, or an app, agent or automation by name"
+  },
+  "nodes": [
+    { "id": "start", "howto": "front-door/start.md", "does": "the run folder, the start check and the copy of the solution: the part every piece's start shares", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["intake"] },
+    { "id": "intake", "howto": "front-door/intake.md", "does": "the requirement: goal, target and done-when, asked only until they are clear", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the pieces (loop, target, what each waits for and why) and a run-or-skip call with a reason for each optional step no fact decides", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["drafts"] },
+    { "id": "drafts", "kind": "pieces", "pieces": "before-yes", "does": "each piece's own steps before its plan is saved, its start part and its short draft: the objects piece first, the others once its plan is saved", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "front-door/approve.md", "does": "each piece saves and starts its own plan; one question for every piece only when the person asked to see the plans first", "group": "shared", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["builds"] },
+    { "id": "builds", "kind": "pieces", "pieces": "after-yes", "does": "each piece's builders build its saved plan, a task going the moment what it needs is built, at most 6 builders at once, until each piece's finish is done", "group": "work", "phase": "after-yes", "runs": "background", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "front-door/finish.md", "does": "the finish gate, the closing summary and its links first, one line offering the cleanup of the builders' test rows (run only when the person asks, as front-door/cleanup.md says), then the self-review", "group": "shared", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

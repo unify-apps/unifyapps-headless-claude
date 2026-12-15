@@ -65,8 +65,8 @@ in the design store.
 
 ## Orchestrator side
 
-1. **Queue** with `loops queue add …` as each stage says. The board shows the
-   issue's job as `queued for test` and the request id.
+1. **Queue** with `loops queue add … --job <job>` as each stage says, which puts the
+   request id on the job's row; `loops run job-state --state "queued for test"` moves the job.
 2. **Start test runners** the first time the queue has work: as many as
    `limits.runners`, at most one per pool simulator, each a background agent
    (`Agent(subagent_type: "general-purpose", run_in_background: true, description: "runner <n>", prompt: <runner brief>)`).
@@ -80,7 +80,7 @@ in the design store.
    `device-pool queue await <id> --wait 3600` as one Bash call with
    `run_in_background: true`. Its return wakes the session. Meanwhile the
    orchestrator does every stage that needs no device, then ends its turn with
-   the board's one-line summary.
+   `loops board`'s live count, after doing what its `Next:` line says.
 4. **On a result**, read the footer, then verify the artifacts for each
    required check before judging. A missing check or unproven version keeps
    the request incomplete, never passed ([execution](../execution.md)).

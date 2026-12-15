@@ -27,6 +27,15 @@ const ownPrefix = (label, text) => {
   return dated && text.slice(dated[0].length).startsWith(`${label} — `) ? text.slice(dated[0].length + label.length + 3) : text;
 };
 const stamp = (at, label, text) => `${String(at ?? new Date().toISOString()).slice(0, 10)} — ${label} — ${ownPrefix(label, String(text).replace(/\r?\n/gu, ' '))}`;
+// The bare fact a stored line states: the date and the label are dropped, so
+// both a bare text and a line copied from `memory get` name the same line.
+const bareLine = text => {
+  const dated = /^\d{4}-\d{2}-\d{2} — /u.exec(text);
+  if (!dated) return text;
+  const rest = text.slice(dated[0].length);
+  const label = /^.*? — /u.exec(rest);
+  return label ? rest.slice(label[0].length) : rest;
+};
 
 function planTitle(ctx, planId) {
   const record = readRecord(ctx.home, 'plan', planId);
@@ -58,6 +67,34 @@ export async function run(command, args = [], flags = {}, ctx = {}) {
     cacheRecords(ctx.home, { solution: updated }); renderMemory(ctx.home, updated);
     return { data: { section, line, duplicate, ...resultFor(updated.properties.memory) },
       message: duplicate ? 'Already in solution memory.' : 'Saved to solution memory.' };
+  }
+  if (command === 'forget') {
+    ownSolution(ctx);
+    const section = required(args[0], 'Memory section').toLowerCase();
+    if (!SECTIONS.includes(section)) throw new UaError('USAGE', `Memory section must be one of: ${SECTIONS.join(', ')}.`);
+    const text = bareLine(required(args[1], 'Memory text').replace(/\r?\n/gu, ' '));
+    await refreshCurrent(ctx);
+    // A line that is not there is answered without a write, so a forget that
+    // matches nothing never moves the record's version.
+    const held = await ctx.service.get('e_solution', ctx.state.solutionId);
+    if (held.id !== ctx.state.solutionId) throw new UaError('NOT_STARTED');
+    if (!parseMemory(held.properties.memory)[section].some(line => bareLine(line) === text)) {
+      return { data: { section, line: text, removed: 0, ...resultFor(held.properties.memory) }, message: 'That line is not in solution memory.' };
+    }
+    let removed = 0;
+    const updated = await ctx.service.readMergeWrite('e_solution', ctx.state.solutionId, (properties, current) => {
+      if (current.id !== ctx.state.solutionId) throw new UaError('NOT_STARTED');
+      const sections = parseMemory(properties.memory);
+      const kept = sections[section].filter(line => bareLine(line) !== text);
+      removed = sections[section].length - kept.length;
+      if (!removed) return {};
+      sections[section] = kept;
+      return { memory: formatMemory(sections) };
+    });
+    if (updated.id !== ctx.state.solutionId) throw new UaError('NOT_STARTED');
+    if (removed) { cacheRecords(ctx.home, { solution: updated }); renderMemory(ctx.home, updated); }
+    return { data: { section, line: text, removed, ...resultFor(updated.properties.memory) },
+      message: removed ? (removed === 1 ? 'Removed from solution memory.' : `Removed ${removed} lines from solution memory.`) : 'That line is not in solution memory.' };
   }
   if (command === 'get') {
     const record = ownSolution(ctx);

@@ -1,7 +1,7 @@
 // The WEB probes: what a WEB app's loops need on this laptop. A WEB device is a browser, so
 // there is no simulator, Xcode, iOS runtime, Rosetta, argent, baguette, pool or Preview app to
-// check; only Node, a browser (Playwright's Chrome for Testing,
-// else the Chrome or Edge on this computer), and how many browsers this laptop runs at once.
+// check; only Node, a browser (Playwright's Chrome for Testing, else the Chrome or Edge
+// on this laptop), and how many browsers this laptop runs at once.
 //
 // Chrome for Testing lives where Playwright keeps its browsers: $PLAYWRIGHT_BROWSERS_PATH, else
 // ~/Library/Caches/ms-playwright (macOS), ~/.cache/ms-playwright (Linux),
@@ -15,7 +15,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_CAP, GB_PER_BROWSER, browsersFor, freeFromMeminfo, freeFromVmStat } from '../../../../web-loops/web-browser/scripts/capacity.mjs';
 import { capacity } from './capacity.mjs';
-import { run } from './exec.mjs';
+import { mtimeMs, run } from './exec.mjs';
 import { BROWSER_NAMES, installedBrowsers as channels, playwrightBrowsersDir } from '../../../../../scripts/platform/browsers.mjs';
 import { PLUGIN_ROOT } from './paths.mjs';
 
@@ -50,9 +50,10 @@ export function probeBrowser({ env = process.env } = {}) {
   let names = [];
   try { names = fs.readdirSync(dir); } catch { /* not there yet */ }
   const found = installedBrowsers(names, (name) => fs.existsSync(path.join(dir, name, 'INSTALLATION_COMPLETE')));
-  const [instead] = channels(env);
+  // Through the exec layer, so a test decides what this laptop has.
+  const [instead] = channels(env, process.platform, (file) => mtimeMs(file) !== null);
   if (!found.length && instead) {
-    return row('browser', 'web', { present: true, detail: `Playwright's Chrome for Testing is not in ${dir}; UnifyApps Headless's browser downloads it on first use, or uses the ${BROWSER_NAMES[instead]} on this computer` });
+    return row('browser', 'web', { present: true, detail: `Playwright's Chrome for Testing is not in ${dir}; UnifyApps Headless's browser downloads it on first use, or uses the ${BROWSER_NAMES[instead]} on this laptop` });
   }
   if (!found.length) {
     return row('browser', 'web', {

@@ -13,12 +13,13 @@
 The scope loop's first stage: from what the person has to a PRD a builder
 can work from without guessing. The draft is written in the run folder,
 checked, read by a fresh reviewer each round, and saved on the solution as
-the app's open PRD draft, so a teammate sees it while it is being written.
+the app's open PRD draft, so on platform storage a teammate sees it while it
+is being written.
 The shape is the scope loop's [PRD template](../../../../../loops/native-scope-loop/references/prd-template.md).
 
 ## When it runs
 
-At the start of every `/ua:native-scope-loop` run. A run that resumes reads
+At the start of every `ua:native-scope-loop` run. A run that resumes reads
 `R/prd.md`, the last review and the board, and continues at the next round.
 
 ## 1. Intake
@@ -43,7 +44,7 @@ At the start of every `/ua:native-scope-loop` run. A run that resumes reads
    - A Google Doc or a Claude doc: read it with the connector the person
      has; a link no connector reads: ask for the text or a file.
    - A Markdown file or a PDF: read it.
-   - Figma frames: `mcp__claude_ai_Figma__get_metadata` per frame link, for
+   - Figma frames: `mcp__claude_ai_Figma__get_metadata` (or `mcp__figma__get_metadata`) per frame link, for
      its name and size only. Never a screenshot or the design context: the
      build run captures the frames it builds.
    - Screenshots: one screen each, named from what it shows.

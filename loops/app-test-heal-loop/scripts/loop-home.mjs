@@ -13,10 +13,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const HOME = path.resolve(process.env.UA_HOME || path.join(os.homedir(), '.unifyapps-solutions'));
 
-const SAFE = /^[A-Za-z0-9._-]+$/u;
+// `.` and `..` are no names: either one would lead out of the folder, for `remove` too.
+const SAFE = /^(?!\.{1,2}$)[A-Za-z0-9._-]+$/u;
 
 function safeSegment(value, what) {
   const text = String(value ?? '');
@@ -72,9 +74,10 @@ export function remove(tenant, interfaceId, base = HOME) {
 
 const invokedDirectly = (() => {
   try {
-    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url).pathname);
-  } catch {
-    return false;
+    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch (error) {
+    if (error?.code) return false;
+    throw error;
   }
 })();
 

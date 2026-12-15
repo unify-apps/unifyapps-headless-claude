@@ -14,8 +14,10 @@
 // before anything is sent; `compile_and_save_workflow` its
 // code from a .ts `codeFile`; `save_skill` its body and the agent writes their
 // instructions from a .md file), `upload_public_file` may take its file from a
-// local path (`filePath`), `open_workflow` may write the code it returns to a
-// .ts `outFile` instead of answering it inline (`OUT_FILES`), the
+// local path (`filePath`), and so may each `files` item of `upload_custom_icons`, `open_workflow` may write the code it returns to a
+// .ts `outFile` instead of answering it inline (`OUT_FILES`), a side of page or
+// app custom code sent as `edits` is read, edited and written whole with the
+// version just read, again on VERSION_CHANGED (`lib/custom-code-edits.mjs`), the
 // application-builder knowledge read comes back as one reply with its pages joined,
 // and on application-builder a call that names its `agent` gets that builder's
 // knowledge tokens added (see `keepTokens`), a key the API Platform answers
@@ -24,8 +26,8 @@
 // send that checkout's own diff, and the files new dataSources answer (Storage
 // bindings, an automation's binding) are written into it (`localPath`; see
 // `folder/code-checkout.mjs`).
-// A tool's refusal for the NEBULA_MCP_TOOLS permission is answered as what it means
-// (see `isPermissionRefusal`). Some calls are refused before they leave: a delete
+// A tool's refusal for the NEBULA_MCP_TOOLS permission or module is answered as
+// what it means (see `refusalKind`). Some calls are refused before they leave: a delete
 // without the person's yes (`destructiveCall`), a page built by hand at a
 // sign-in address such as /login (`handBuiltAuthPage`), and a call that changes
 // an existing item without the version it read (`missingVersionProblem`).
@@ -36,15 +38,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { UA_HOME, canonicalCwd, readRecords, readRegistry, readState, sessionForFolder, signInForFolder, tenantMcp, writeState } from './folder/local.mjs';
-import { claudeProcessSession } from './folder/claude-process.mjs';
+import { serverLiveSession } from './folder/claude-process.mjs';
 import { parsePlan } from './lib/formats.mjs';
 import { approveFolder } from './lib/session-paths.mjs';
 import { confirmRequiredText, GLOBAL_WORKSPACE_NAME, isTenantOnlyRead, normalizeTenant, UaError, SOLUTION_TAG, workspaceHeaders } from './lib/contracts.mjs';
-import { landsOutsideWorkspace, withWorkspace, workspaceAllows, writeTargets } from './lib/workspace-gate.mjs';
+import { isGlobalWorkspace, landsOutsideWorkspace, withWorkspace, workspaceAllows, writeTargets } from './lib/workspace-gate.mjs';
 import { repairEntityWorkspace, resolveWorkspace, workspaceOfEntity } from './platform/workspaces.mjs';
 import { handBuiltAuthPage } from './lib/auth-pages.mjs';
 import { missingVersionProblem } from './lib/expected-version.mjs';
-import { callKey, destructiveCall } from './lib/destructive.mjs';
+import { customCodeEdits, isEditsOnlyCall, SERVER_EDITS_META, withCustomCodeTags, writeCodeEdits } from './lib/custom-code-edits.mjs';
+// The custom code reads, and the edit tool whose server marker says the tenant lists hashes itself.
+const EDITS_TOOL_OF = { get_page_outlines: 'apply_page_edits', get_app_settings: 'update_app_settings' };
+const CODE_READS = new Set(Object.keys(EDITS_TOOL_OF));
+import { callKey, destructiveCall, runToolOf } from './lib/destructive.mjs';
 import { afterRevert, afterSave, gateProblem, GATED_TOOLS } from './lib/changeset-yes.mjs';
 import { validatedMcpBaseUrl } from './lib/mcp-url.mjs';
 import { budgetNodes, joinKnowledgePages, parseKnowledgePage, stillToAsk } from './lib/knowledge-pages.mjs';
@@ -58,6 +64,9 @@ import { addPendingDelete, failedYesFor, takeDeleteYes } from './folder/delete-y
 import { linkEntityRefs, markCachedEntityDirty, markCachedInterfaceDirty, markCachedPageDirty } from './folder/entity-cache.mjs';
 import { createdEntityRefs } from './lib/mcp-entity-changes.mjs';
 import { checkForUpdate, updateRequiredMessage } from './lib/update-check.mjs';
+import { publishAndConfirm } from './lib/publish-wait.mjs';
+import { SETTLE_TOOLS, sendAndSettle } from './lib/pipeline-settle.mjs';
+import { pushAndConfirm } from './lib/push-wait.mjs';
 import {
   boundCallable, checkoutFolder, localPatch, markCommitted, provisionedBindings, pullBase, pullChanges, readCheckout, unpackCodebase,
   writeBindings, writeCallable,
@@ -111,14 +120,26 @@ export function clientHeaders({ sessionId, solutionId, version = pluginVersion()
 // solution on that tenant names it on every call, sign-in or not; only a folder
 // with none yet sends no solution id. The session id is the caller's whenever it
 // is known, and the folder's newest session only when it is not.
-export function bridgeContext(cwd = process.cwd(), claudeSessionId = process.env.CLAUDE_CODE_SESSION_ID, liveSessionId = claudeProcessSession()) {
+// Which entry names a call for this folder and caller: the caller's own newest
+// entry (or the folder's newest), and the folder binding a tenant-only call uses.
+// Split out so `bridgeTenantFor` answers the same question without the cookie it
+// does not need.
+function bridgeTarget(cwd, claudeSessionId, liveSessionId) {
   const { sessions, signIns = {}, tenantBindings = {} } = readRegistry();
   // The session calling now is the one the SessionStart hook last recorded for
   // the Claude Code process that started this bridge, else the one it started with.
   const caller = liveSessionId ?? claudeSessionId;
-  const startingEntry = !caller ? null
-    : Object.hasOwn(sessions, caller) ? sessions[caller]
-      : Object.hasOwn(signIns, caller) ? signIns[caller] : null;
+  // The caller's own newest state names the folder the call follows. A chat that
+  // was moved to another folder and signed in there keeps its old solution row
+  // beside a newer sign-in: when that sign-in names another tenant it is the
+  // caller's current one, so the folder it just chose wins over the one it left
+  // behind. A sign-in to the same tenant never hides the solution it is in.
+  const ownEntry = !caller ? null
+    : Object.hasOwn(sessions, caller) && Object.hasOwn(signIns, caller)
+      ? (signIns[caller].tenant !== sessions[caller].tenant && signIns[caller].at.localeCompare(sessions[caller].lastUsedAt) > 0 ? signIns[caller] : sessions[caller])
+      : Object.hasOwn(sessions, caller) ? sessions[caller]
+        : Object.hasOwn(signIns, caller) ? signIns[caller] : null;
+  const startingEntry = ownEntry;
   // A folder holds one solution on one tenant, so a sign-in to that same tenant
   // (a cookie renewed mid-work, or another Claude session signing in here) never
   // hides it: every call from the folder names the solution. Only a newer sign-in
@@ -129,6 +150,26 @@ export function bridgeContext(cwd = process.cwd(), claudeSessionId = process.env
     return session ? { session } : signIn ? { signIn } : null;
   };
   const { signIn, session } = (startingEntry?.cwd ? newestEntryInFolder(startingEntry.cwd) : null) ?? newestEntryInFolder(cwd) ?? {};
+  return { sessions, signIns, tenantBindings, caller, startingEntry, signIn, session };
+}
+
+/**
+ * The tenant a tool call from this folder and session goes to, or null when
+ * neither names one. It is `bridgeContext`'s own rule without the cookie, the
+ * identity and the headers, so a caller that must know WHERE a tool call would
+ * go — the setup check in `solution create --prepare` — reads it without waking
+ * the secret store. `liveSessionId` is null for a CLI caller naming its own
+ * session, as `tool-calls.mjs` does.
+ */
+export function bridgeTenantFor(cwd = process.cwd(), claudeSessionId = process.env.CLAUDE_CODE_SESSION_ID, liveSessionId = serverLiveSession()) {
+  const { caller, signIn, session, tenantBindings } = bridgeTarget(cwd, claudeSessionId, liveSessionId);
+  if (signIn) return signIn.tenant;
+  if (session) return session.tenant;
+  return tenantOnlyContext(tenantBindings, cwd, caller)?.tenant ?? null;
+}
+
+export function bridgeContext(cwd = process.cwd(), claudeSessionId = process.env.CLAUDE_CODE_SESSION_ID, liveSessionId = serverLiveSession()) {
+  const { sessions, caller, startingEntry, signIn, session, tenantBindings } = bridgeTarget(cwd, claudeSessionId, liveSessionId);
   if (!signIn && !session) return tenantOnlyContext(tenantBindings, cwd, caller);
   if (signIn) {
     const { tenant } = signIn, sessionId = liveSessionId ?? signIn.sessionId;
@@ -144,11 +185,12 @@ export function bridgeContext(cwd = process.cwd(), claudeSessionId = process.env
   const onlySignedInHere = startingEntry && !Object.hasOwn(sessions, caller)
     && startingEntry.cwd === session.cwd && startingEntry.tenant === tenant;
   const sessionId = liveSessionId ?? (onlySignedInHere ? claudeSessionId : session.sessionId);
-  const identity = { sessionId, solutionId, version: pluginVersion(), workspaceId: row.workspaceId ?? null };
+  // The tenant workspace this folder's solution works in. Absent means Global,
+  // and then nothing below is added, so a Global folder's context is as before.
+  const workspace = isGlobalWorkspace(row.workspaceId) ? null : { workspaceId: String(row.workspaceId), workspaceName: row.workspaceName ?? null };
+  const identity = { sessionId, solutionId, version: pluginVersion(), ...(workspace ? { workspaceId: workspace.workspaceId } : {}) };
   return { tenant, url: tenantMcp(tenant).url, cookie: readCookie(tenant), home: row.path, storage: row.storage ?? 'platform',
-    // The workspace this folder's solution works in. Absent means Global.
-    workspaceId: row.workspaceId ?? null, workspaceName: row.workspaceName ?? null,
-    identity, client: clientHeaders(identity) };
+    ...workspace, identity, client: clientHeaders(identity) };
 }
 
 // A folder connected to a tenant with no solution open (`solution connect`): the
@@ -184,8 +226,8 @@ export function tenantToolContext({ host, sessionId = callerSessionId(), solutio
   const matching = own ?? (folderSession?.tenant === tenant ? folderSession : null);
   const resolvedSolutionId = solutionId === undefined ? matching?.solutionId : solutionId;
   // The folder's workspace belongs to the folder's solution, so a call naming another solution carries none.
-  const workspaceId = matching && resolvedSolutionId === matching.solutionId ? matching.workspaceId ?? null : null;
-  const identity = { sessionId, solutionId: resolvedSolutionId, version: pluginVersion(), workspaceId };
+  const workspaceId = matching && resolvedSolutionId === matching.solutionId && !isGlobalWorkspace(matching.workspaceId) ? String(matching.workspaceId) : null;
+  const identity = { sessionId, solutionId: resolvedSolutionId, version: pluginVersion(), ...(workspaceId ? { workspaceId } : {}) };
   return { tenant, url: tenantMcp(tenant).url, cookie: readCookie(tenant), home: null, identity, client: clientHeaders(identity) };
 }
 
@@ -238,9 +280,27 @@ const tooLarge = (msg, tenant, limit = '15 MB, more than Claude Code takes in on
 // waits out the page each hangs from: llm-tools allows each source 120, so a data
 // sources call gets 130 for every source it asks for, and one minute more. A compare is one pull (120); a restore
 // is a pull and then a push (120 + 330).
+// `publish_app` reads the app (up to 20 s), waits up to 60 s for the deploy,
+// reads it back (20 s) and reads the live addresses (20 s): 120 at most, then
+// it answers `published` or `outcomeUnknown`. Cut at 60, the bridge lost that
+// answer: 4 of 24 publishes in one test, while the ones that
+// answered took 0 to 47 s. One cut publish landed 67 s after it was sent;
+// another app went live 118 s after the first send (52 s after a blind resend). A UAT app of 150 pages with 75 KB of page code each published in
+// 4 to 6 s. So it gets 150, and `publish-wait.mjs` reads on after an unknown.
+// `move_module_to_global` creates a global module app, moves the module and
+// publishes that app in one call, so it gets the publish's 150 too.
+// `preview_page_screenshot` waits up to 30 s for a free browser on the server,
+// then renders the page, so it gets 120.
+// llm-tools allows each data-pipeline request 20 seconds, and a deploy, redeploy
+// or clone request 60 (a clone copies objects and mappings server-side). A deploy first reads the pipeline, then four things in parallel
+// (state, history, objects, mappings): up to 20 + 20 + 60 seconds. A redeploy reads
+// the state first (20 + 60); a mapping save reads three things, then saves
+// (20 + 20 + 20). Each gets that plus a margin, so a slow platform still answers
+// as itself rather than as the bridge's timeout, which says only that a write
+// may have landed.
 const CALL_TIMEOUT_MS = 60_000;
 const TOOL_TIMEOUT_MS = { deliver_steps: 450_000, trigger_workflow_run: 150_000, send_test_messages: 900_000,
-  apply_page_edits: 180_000, create_pages: 180_000, create_auth_pages: 180_000, create_data_sources: 180_000, upload_public_file: 180_000,
+  apply_page_edits: 180_000, create_pages: 180_000, create_auth_pages: 180_000, create_data_sources: 180_000, upload_public_file: 180_000, upload_custom_icons: 180_000,
   experiment_scorecard: 180_000, get_run_results: 180_000, get_app_entities: 150_000, get_definitions: 150_000, call_api: 180_000,
   save_connector_action: 180_000, save_connector_trigger: 180_000, save_connector_authentication: 180_000,
   import_connector_actions: 180_000, set_connector_resource_enabled: 180_000, test_connector_action: 180_000,
@@ -249,7 +309,11 @@ const TOOL_TIMEOUT_MS = { deliver_steps: 450_000, trigger_workflow_run: 150_000,
   upload_file: 180_000, add_knowledge: 180_000, update_knowledge: 120_000, list_knowledge_apps: 120_000,
   delete_knowledge_sets: 120_000,
   push_code_patch: 360_000, publish_code_app: 480_000, get_branch_codebase: 150_000, create_code_app: 120_000,
-  compare_code_versions: 150_000, restore_code_version: 480_000 };
+  compare_code_versions: 150_000, restore_code_version: 480_000, publish_app: 150_000,
+  move_module_to_global: 150_000, preview_page_screenshot: 120_000,
+  deploy_data_pipeline: 120_000, redeploy_data_pipeline: 90_000, undeploy_data_pipeline: 90_000,
+  clone_data_pipeline: 75_000, update_data_pipeline_schema_mappings: 75_000,
+  select_data_pipeline_objects: 110_000 };
 // One engine call per source, each allowed 120 seconds by llm-tools.
 const DATA_SOURCE_MS = 130_000;
 export const callTimeoutMs = (msg) => {
@@ -294,6 +358,8 @@ const PUBLIC_UPLOAD = 'upload_public_file';
 const AGENT_BUILDER = '/mcp/agent-builder';
 const AGENT_UPLOAD = 'upload_file';
 const isFileUpload = (name, target) => name === PUBLIC_UPLOAD || (target === AGENT_BUILDER && name === AGENT_UPLOAD);
+// upload_custom_icons takes a list of files; each item may name its file by path instead.
+const ICON_UPLOAD = 'upload_custom_icons';
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 // The tenant's own ceiling for `upload_public_file`; a bigger file is refused here, before it is read.
 const MAX_PUBLIC_FILE_BYTES = 20 * 1024 * 1024;
@@ -316,6 +382,8 @@ const OUT_FILE_HELP = 'Path to a .ts file to write the returned `code` to, inste
   + `compile_and_save_workflow as \`codeFile\`. An existing file is overwritten. ${WHERE_FILES_GO}`;
 const FILE_PATH_HELP = 'Path to the file to upload, sent as `contentBase64` with its own name as `fileName` unless you give one. '
   + 'It must be in the working folder or a temp folder: copy a file the person named from elsewhere into the working folder first. At most 20 MB.';
+const ICON_FILE_PATH_HELP = 'Path to the .svg or .zip file, sent as `contentBase64` with its own name as `fileName` unless you give one. '
+  + 'It must be in the working folder or a temp folder. At most 20 MB.';
 const INSTRUCTIONS_FILE = { key: 'instructions', input: 'instructionsFile', extension: '.md', help: textFileHelp('instructions', 'the whole instruction text') };
 
 // The long inputs a tool takes inline, and the file the bridge reads in their
@@ -348,12 +416,17 @@ const CODE_BUILDER = '/mcp/code-builder';
 const CODEBASE = 'get_branch_codebase';
 const PUSH = 'push_code_patch';
 const DATA_SOURCES = 'create_code_app_data_sources';
+const CODEBASE_AGENT_HELP = 'Your builder name from the first line of your message, such as 10fcf2-code-app-agent-3, or main. '
+  + 'The bridge writes the branch into a checkout of your own, `<appId>/<branch>@<agent>`, so two builders on one app '
+  + 'never share a folder. It is never sent to the tenant.';
 // Code Builder's skills, read from the tenant's engine at run time
 const SKILL_READS = new Set(['list_code_skills', 'read_code_skill']);
-const LOCAL_PATH_HELP = 'The checkout get_branch_codebase wrote, relative to the working folder: `<appId>/<branch>`, '
-  + 'for example `app-f4f71b82094d/main`. The bridge sends your whole change there — `git diff` against the commit you '
+const LOCAL_PATH_HELP = 'The checkout get_branch_codebase wrote, relative to the working folder: `<appId>/<branch>` or, '
+  + 'when the download named a builder, `<appId>/<branch>@<agent>`, for example `app-f4f71b82094d/main@10fcf2-code-app-agent-1`. '
+  + 'The bridge sends your whole change there — `git diff` against the commit you '
   + 'downloaded — as `patch`. Send it instead of `patch`.';
-const DATA_SOURCES_PATH_HELP = 'The checkout get_branch_codebase wrote, relative to the working folder: `<appId>/<branch>`. '
+const DATA_SOURCES_PATH_HELP = 'The checkout get_branch_codebase wrote, relative to the working folder: `<appId>/<branch>` or, '
+  + 'when the download named a builder, `<appId>/<branch>@<agent>`. '
   + 'The bridge writes the files the call answers into that checkout (Storage: `src/data/bindings.ts`; an automation: its '
   + 'binding in `src/data/callables.ts`), so your next push carries them, and answers without them. A source the copy '
   + 'already has is not sent: it answers `inCopy: true`.';
@@ -371,6 +444,15 @@ function withFileInput(tool, target) {
       required: (inputSchema.required ?? []).filter((key) => key !== 'contentBase64' && key !== 'fileName'),
     } };
   }
+  const items = tool.name === ICON_UPLOAD ? inputSchema.properties.files?.items : null;
+  if (items?.properties) {
+    const files = { ...inputSchema.properties.files, items: {
+      ...items,
+      properties: { ...items.properties, filePath: { type: 'string', description: ICON_FILE_PATH_HELP } },
+      required: (items.required ?? []).filter((key) => key !== 'contentBase64' && key !== 'fileName'),
+    } };
+    return { ...tool, inputSchema: { ...inputSchema, properties: { ...inputSchema.properties, files } } };
+  }
   const outFile = outFileOf(tool.name);
   if (outFile) {
     return { ...tool, inputSchema: { ...inputSchema, properties: { ...inputSchema.properties, [outFile.input]: { type: 'string', description: outFile.help } } } };
@@ -387,6 +469,12 @@ function withFileInput(tool, target) {
     return { ...tool, inputSchema: {
       ...inputSchema,
       properties: { ...inputSchema.properties, localPath: { type: 'string', description: DATA_SOURCES_PATH_HELP } },
+    } };
+  }
+  if (tool.name === CODEBASE) {
+    return { ...tool, inputSchema: {
+      ...inputSchema,
+      properties: { ...inputSchema.properties, agent: { type: 'string', description: CODEBASE_AGENT_HELP } },
     } };
   }
   const argsFile = argsFileOf(tool.name), textFile = textFileOf(tool.name);
@@ -453,6 +541,20 @@ function publicFileArguments({ filePath, ...inline }, folders, name = PUBLIC_UPL
   if (found.size === 0) return { problem: `Nothing was sent: ${found.file} is empty.` };
   if (found.size > MAX_PUBLIC_FILE_BYTES) return { problem: `Nothing was sent: ${found.file} is larger than 20 MB, the most ${name} takes.` };
   return { args: { fileName: path.basename(found.file), ...inline, contentBase64: fs.readFileSync(found.file).toString('base64') } };
+}
+
+// Each `files` item of upload_custom_icons that names a `filePath`, read the same way and
+// checked before anything is sent: one bad item refuses the whole call.
+function iconFilesArguments(args, folders) {
+  if (!Array.isArray(args.files)) return { args };
+  const files = [];
+  for (const [index, item] of args.files.entries()) {
+    if (item?.filePath === undefined) { files.push(item); continue; }
+    const read = publicFileArguments(item, folders, ICON_UPLOAD);
+    if (read.problem) return { problem: `files[${index}]: ${read.problem}` };
+    files.push(read.args);
+  }
+  return { args: { ...args, files } };
 }
 
 // Where a reply's text may be written, checked before the call is sent: a file
@@ -634,32 +736,48 @@ export function keepKeyOut(replies, { home, sessionId } = {}, name, args = {}) {
   });
 }
 
-// llm-tools refuses a call carrying `x-ua-plugin-version` when the signed-in
-// person's role lacks the NEBULA_MCP_TOOLS action the tool needs, with one fixed
-// sentence (`PERMISSION_DENIED` below) in the error envelope of that tool's
-// family: the bare text, `{ ok: false, error }` or `errors[].errorPayload.message`. A builder's two tries would send it again,
-// and the CLI read it as an outage. A permission read that fails (a 5xx, its own
-// timeout) gets the same sentence, and a dead cookie makes it fail: the production
-// gate's verdict is kept for an hour, so such a cookie still reaches the tool. So
-// the sign-in is checked first, and a dead one is AUTH_EXPIRED, as a 401 or 403 is;
-// and since the bridge cannot tell a missing permission from a failed read, the
-// line says both (`permissionRequiredText`).
+// llm-tools refuses a call carrying `x-ua-plugin-version` for one of three
+// reasons, each with its own fixed sentence, inside the error envelope of the
+// tool's family: the bare text, `Error: …`, `{ ok: false, error }`, `{ message }`
+// or `errors[].errorPayload.message`.
+// - `denied`: the signed-in person's role lacks the NEBULA_MCP_TOOLS action the
+//   tool needs.
+// - `module-off`: the tenant does not have the NEBULA_MCP_TOOLS module enabled,
+//   or this sign-in cannot read it.
+// - `unchecked`: the tenant could not finish the check, for the permission or
+//   for the module ("did not answer"). A sign-in that ran out reads this way
+//   too, so the sign-in is checked first.
+// The reason is in the reply, so the bridge names it instead of guessing from
+// whether an earlier call got through.
 const PERMISSION_DENIED = "You don't have permission to perform this action.";
+const PERMISSION_UNCHECKED = 'Your permission for this action could not be checked';
+const MODULE_OFF = /does not have the `NEBULA_MCP_TOOLS` module enabled/u;
+const MODULE_UNCHECKED = /did not answer when asked whether its `NEBULA_MCP_TOOLS` module is enabled/u;
+// `Error: ` (app-testing) and `Error fetching interface: ` (interface tools) lead the sentence on some routes.
+const bare = (value) => value.replace(/^Error(?: [a-z ]+)?:\s*/u, '').trim();
 // Starts with, not equals: llm-tools may follow the sentence with what is
 // missing (the action, the workspace), and that is still the same refusal.
-const isDenied = (value) => typeof value === 'string' && value.trim().startsWith(PERMISSION_DENIED);
-export function isPermissionRefusal(reply) {
-  if (reply?.result?.isError !== true) return false;
-  return (reply.result.content ?? []).some((item) => {
-    if (typeof item?.text !== 'string' || !item.text.includes(PERMISSION_DENIED)) return false;
-    if (isDenied(item.text)) return true;
-    let answer;
-    try { answer = JSON.parse(item.text); } catch { return false; }
-    const errors = Array.isArray(answer?.errors) ? answer.errors : [];
-    return [answer?.error, answer?.error?.message, answer?.error?.error, answer?.message,
-      ...errors.map((entry) => entry?.errorPayload?.message ?? entry?.message)].some(isDenied);
-  });
+const isDenied = (value) => bare(value).startsWith(PERMISSION_DENIED);
+// The refusal sentence a tool error carries, read from each envelope llm-tools
+// uses, or the whole text when it is not JSON.
+function refusalTexts(item) {
+  if (typeof item?.text !== 'string') return [];
+  let answer;
+  try { answer = JSON.parse(item.text); } catch { return [item.text]; }
+  const errors = Array.isArray(answer?.errors) ? answer.errors : [];
+  return [answer?.error, answer?.error?.message, answer?.error?.error, answer?.message,
+    ...errors.map((entry) => entry?.errorPayload?.message ?? entry?.message)].filter((value) => typeof value === 'string');
 }
+/** Pure: why llm-tools refused this tool call (`denied`, `module-off` or `unchecked`), or null when it did not. */
+export function refusalKind(reply) {
+  if (reply?.result?.isError !== true) return null;
+  const texts = (reply.result.content ?? []).flatMap(refusalTexts);
+  if (texts.some(isDenied)) return 'denied';
+  if (texts.some((value) => MODULE_OFF.test(value))) return 'module-off';
+  if (texts.some((value) => MODULE_UNCHECKED.test(value) || bare(value).startsWith(PERMISSION_UNCHECKED))) return 'unchecked';
+  return null;
+}
+export const isPermissionRefusal = (reply) => refusalKind(reply) === 'denied';
 // verifyCookie's answer as this path reads it: 401, or an answer that names no
 // one, is a sign-in that ran out, and so is 403, as `readContext` and the
 // bridge's own HTTP path read it (login keeps 403 indeterminate). Anything else
@@ -681,27 +799,26 @@ function signInVerdicts(verify) {
     return verdict;
   };
 }
-function featureFlagOffText({ host }) {
-  return `The UnifyApps Headless MCP tools feature flag is turned off on ${host}. To enable it, go to Platform Settings → Feature Flags and turn it on.\n`
-    + `Note: If the issue continues after enabling it, sign out of the current ${host} session and sign back in to start with a fresh cookie.`;
-}
 function permissionRequiredText({ host, tool, email, signIn }) {
   const who = email || 'the signed-in person';
-  // This refusal reads the same whether the role truly lacks the permission
-  // or the tenant just failed to read the role's permissions for a moment, and
-  // nothing here tells the two apart. So the fix is named, but calling again
-  // is never ruled out as the thing that clears it.
-  return `${host} refused ${tool || 'the call'}: you don't have access to this tool. UnifyApps Headless's tool calls there need the NEBULA_MCP_TOOLS permission on ${who}'s role `
-    + '(VIEW to read, and CREATE, EDIT and DELETE to build, or ALL). '
-    + 'UnifyApps Headless cannot tell from this refusal alone whether the role truly lacks it or the tenant just failed to read the role\'s permissions just then. '
-    + 'If the role does not have it, a tenant admin must add it. '
-    + `Either way, if ${who} already holds it, the call can be sent once more after a minute.`
+  return `${host} refused ${tool || 'the call'}: ${who}'s role does not have the NEBULA_MCP_TOOLS permission this tool needs `
+    + '(VIEW to read, and CREATE, EDIT and DELETE to build, or ALL; it was called AGENT_LLM_TOOLS before October 2026). '
+    + 'A tenant admin adds it to the role. '
+    + `If ${who} was just given it, send the call once more after a minute.`
     + (signIn === 'unchecked' ? ` UnifyApps Headless could not check the sign-in on ${host} just then either; if that call is refused too, check the sign-in with /ua:setup.` : '');
 }
-async function permissionError(ctx, tool, signInOf, everSucceeded) {
+export function moduleOffText({ host }) {
+  return `${host} does not have the NEBULA_MCP_TOOLS module enabled, or this sign-in cannot read it, so it refuses every UnifyApps Headless tool. `
+    + 'A tenant admin enables the module for the tenant. '
+    + `If it was just enabled, wait a minute, or sign out of ${host} and sign in again with /ua:setup.`;
+}
+// The error a refusal becomes, or null to hand the tenant's own reply back: a
+// check the tenant could not finish says to try again in its own words.
+async function refusalError(ctx, tool, kind, signInOf) {
   const signIn = await signInOf(ctx);
   if (signIn === 'expired') return new UaError('AUTH_EXPIRED', { host: ctx.tenant });
-  if (!everSucceeded) return new UaError('PERMISSION_REQUIRED', featureFlagOffText({ host: ctx.tenant }), { host: ctx.tenant, tool });
+  if (kind === 'unchecked') return null;
+  if (kind === 'module-off') return new UaError('MODULE_DISABLED', moduleOffText({ host: ctx.tenant }), { host: ctx.tenant, tool });
   const email = ctx.identity?.userEmail ?? (await fetchUserIdentity(ctx.tenant, { cookie: ctx.cookie }))?.email;
   const details = { host: ctx.tenant, tool, ...(email ? { email } : {}), ...(signIn === 'unchecked' ? { signIn } : {}) };
   return new UaError('PERMISSION_REQUIRED', permissionRequiredText(details), details);
@@ -709,6 +826,7 @@ async function permissionError(ctx, tool, signInOf, everSucceeded) {
 
 const KNOWLEDGE = 'get_app_builder_knowledge';
 const APP_BUILDER = '/mcp/application-builder';
+const DATA_PIPELINE = '/mcp/data-pipeline';
 
 // Every tenant write that changes an entity the cache may hold a copy of, and
 // what it marks stale before the call leaves this process: the page it names,
@@ -719,7 +837,8 @@ const APP_BUILDER = '/mcp/application-builder';
 // checks every name here against the tenant's live tool list.
 const APP_WRITES = ['apply_interface_version_diff', 'apply_navigation_edits', 'apply_permission_edits', 'copy_entities',
   'create_auth_pages', 'create_data_sources', 'create_modules', 'create_pages', 'delete_data_sources', 'delete_pages', 'move_entities',
-  'move_interface_to_package', 'prepare_data_source', 'publish_app', 'set_app_visibility', 'set_pages_visibility',
+  'move_interface_to_package', 'move_module_to_global', 'remove_interface_from_package', 'restore_interface_version',
+  'prepare_data_source', 'publish_app', 'set_app_visibility', 'set_pages_visibility',
   'update_app_settings', 'update_data_sources', 'update_event_actions', 'update_page_contracts', 'update_page_paths', 'update_pages',
   'save_app_namespace', 'set_app_theme', 'set_theme_typography', 'set_theme_component_style', 'set_theme_custom_css',
   'set_navigation_style',
@@ -736,7 +855,8 @@ const AGENT_WRITES = ['add_app_action', 'add_knowledge', 'add_tools', 'attach_kn
 export const CACHE_WRITES = Object.freeze({
   [PAGE_EDITS]: 'page',
   apply_object_batch: 'object', delete_object: 'object',
-  compile_and_save_workflow: 'automation', deploy_workflow: 'automation',
+  compile_and_save_workflow: 'automation', deploy_workflow: 'automation', pause_workflow: 'automation',
+  update_workflow_metadata: 'automation', update_workflow_settings: 'automation',
   ...Object.fromEntries(AGENT_WRITES.map((name) => [name, 'ai-agent'])),
   ...Object.fromEntries(APP_WRITES.map((name) => [name, 'app'])),
 });
@@ -819,32 +939,32 @@ function changesetGate(ctx, name, args) {
   const problems = states.map(([, state]) => gateProblem(state, name, args ?? {}));
   return problems.includes(null) ? null : problems[0];
 }
+/** True when this bridge's folder works in a tenant workspace other than Global. */
+const inWorkspace = (ctx) => !ctx?.tenantOnly && !isGlobalWorkspace(ctx?.workspaceId);
 /**
- * The refusal for a write on an item that lives in another workspace, or null.
+ * The refusal for a write this folder's workspace does not allow, or null.
  *
- * A solution in a workspace changes that workspace and nothing else, an item
- * in no workspace included. A solution in no workspace changes everything: the
- * Global screens list every workspace's items, so the folder reaches what the
- * person reaches.
+ * A solution in a workspace changes that workspace and nothing else, an item in
+ * no workspace included. A folder in Global is never checked here: Global is the
+ * view without a workspace, and its calls are made exactly as before.
  *
  * A read that cannot say where the item lives passes too. A refusal is a claim,
  * and a claim built on a failed read would stop work that is allowed; the tenant
  * still has the last word on every write.
  */
 async function workspaceGate(ctx, name, args, before = []) {
-  const here = ctx.workspaceName ?? (ctx.workspaceId ? `workspace ${ctx.workspaceId}` : GLOBAL_WORKSPACE_NAME);
+  if (!inWorkspace(ctx)) return null;
+  const here = ctx.workspaceName ?? `workspace ${ctx.workspaceId}`;
   // A create that cannot say which workspace it goes in puts the asset in Global,
   // where this solution could never change it again. Refused while it is still
   // nothing, rather than after it exists and nothing can finish it.
-  if (ctx.workspaceId && Number(ctx.workspaceId) !== 0 && landsOutsideWorkspace(name)) {
+  if (landsOutsideWorkspace(name)) {
     return `Nothing was sent. \`${name}\` cannot say which workspace the new item belongs to, so it would be created in ${GLOBAL_WORKSPACE_NAME}, `
-      + `and this solution works in ${here} — it could never change the item afterwards. `
+      + `and this solution works in ${here}: it could never change the item afterwards. `
       + `Tell the person this kind cannot be built in a workspace yet, and that it needs a solution in ${GLOBAL_WORKSPACE_NAME}, in its own folder.`;
   }
-  const targets = writeTargets(name, args).filter((item) => item.path);
-  if (!targets.length) return null;
   let target = null, itemWorkspace = null;
-  for (const candidate of targets) {
+  for (const candidate of writeTargets(name, args).filter((item) => item.path)) {
     // eslint-disable-next-line no-await-in-loop -- a batch names a handful of objects, and the first one in another workspace refuses the call
     const found = await workspaceOfEntity(ctx.tenant, candidate.path, { cookie: ctx.cookie });
     // What it was before the write, so a route that drops the workspace can be undone.
@@ -852,12 +972,12 @@ async function workspaceGate(ctx, name, args, before = []) {
     if (found && !workspaceAllows(ctx.workspaceId, found.id)) { target = candidate; itemWorkspace = found; break; }
   }
   if (!target) return null;
-  // Only now, on the refusal itself, is the workspace's name worth a call: the
-  // person has to recognise it to know which folder to open.
+  // Only on the refusal is the workspace's name worth a call: the person has to
+  // recognise it to know which folder to open.
   const named = await resolveWorkspace(ctx.tenant, itemWorkspace.id, { cookie: ctx.cookie }).catch(() => itemWorkspace);
-  return `Nothing was sent. The ${target.kind} \`${target.id}\` is in ${named.name}, and this solution works in ${here}. `
+  return `WORKSPACE_MISMATCH: nothing was sent. The ${target.kind} \`${target.id}\` is in ${named.name}, and this solution works in ${here}. `
     + 'UnifyApps Headless changes only what is in its own workspace. '
-    + `To change this ${target.kind}, open a solution in ${named.name} in another folder (/ua:setup), and tell the person that — do not try another tool.`;
+    + `To change this ${target.kind}, open a solution in ${named.name} in another folder (/ua:setup), and tell the person that; do not try another tool.`;
 }
 
 function rememberChangesetAnswer(ctx, msg, replies) {
@@ -913,6 +1033,7 @@ function withAgent(tool, target) {
 export const bridgeInputs = (tool) => [...(argsFileOf(tool) ? ['argsFile'] : []), ...(textFileOf(tool) ? [textFileOf(tool).input] : []),
   ...(outFileOf(tool) ? [outFileOf(tool).input] : []),
   ...(tool === PUBLIC_UPLOAD || tool === AGENT_UPLOAD ? ['filePath'] : []),
+  ...(tool === CODEBASE ? ['agent'] : []),
   ...(tool === PUSH ? ['localPath', 'resolved'] : []), ...(tool === DATA_SOURCES ? ['localPath'] : []),
   ...(KEEPS_TOKENS.has(tool) ? ['agent'] : [])];
 
@@ -1017,11 +1138,15 @@ function checkoutNote(localPath, unpacked) {
   }
   if (lines.length) return `Pulled into ${localPath}, with your change replayed on the branch's newest commit. ${lines.join(' ')} Resolve every one, build locally, then push_code_patch with localPath.`;
   if (unpacked.pulled) return `Pulled into ${localPath}: it is now at the branch's newest commit, with your change replayed on top.`;
+  // Reachable with local changes only when the checkout is not exactly its recorded
+  // head (no record, or a push landed on a head someone else moved): an exactly
+  // recorded head with changes not pushed is refused in `unpackCodebase`, and the
+  // same-commit pull is refused in `pullChanges`.
   if (unpacked.upToDate) return `${localPath} is already at the branch's newest commit, ${unpacked.head ?? 'its head'}: nothing new to pull, and your change is as you left it.`;
   return `Checked out in ${localPath}. Read, edit and build the app there. To commit: hold_code_branch; when the head it answers is not this checkout's, pull — get_branch_codebase naming the appId and the branch, which brings only what changed — then push_code_patch with localPath "${localPath}" and the holdId the hold answered.`;
 }
 
-export function createBridge(target, { context = bridgeContext, request = fetch, tempFolders = TEMP_FOLDERS, onListFailed = () => {}, elicit = null, verifySignIn = verifyCookie, identify = fetchUserContext, linkCreated = linkToSolution, updates = () => checkForUpdate() } = {}) {
+export function createBridge(target, { context = bridgeContext, request = fetch, tempFolders = TEMP_FOLDERS, onListFailed = () => {}, elicit = null, verifySignIn = verifyCookie, identify = fetchUserContext, linkCreated = linkToSolution, updates = () => checkForUpdate(), now = Date.now, sleep = (ms) => new Promise((done) => setTimeout(done, ms)) } = {}) {
   if (!/^\/mcp\/[a-z-]+$/.test(target ?? '')) throw new Error('Use a tenant MCP path such as /mcp/application-builder.');
   // The headers a call carries are always the ones `clientHeaders` makes from
   // the context's identity, never whatever else a context's `client` holds.
@@ -1035,7 +1160,7 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
       workspaceId: ctx.identity?.workspaceId ?? client['x-ua-project-id'] }) };
   };
   const server = target.slice('/mcp/'.length);
-  // The sign-in check behind a permission refusal, kept per tenant (`signInVerdicts`).
+  // The sign-in check behind a refusal, kept per tenant (`signInVerdicts`).
   const signInOf = signInVerdicts(verifySignIn);
   // The live input schemas, so the step count, the verb list and how many ids one
   // knowledge read takes stay the server's own.
@@ -1047,19 +1172,16 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
   // this one instead; each tool call still passes the sign-in and production
   // checks on its own.
   let lastTools = null;
-  // The first permission refusal from a tenant this process has not yet heard
-  // a successful tool call from is read as the tenant's own `enable_nebula_tools`
-  // flag being off, since that gate denies every tool the same way. A refusal
-  // that comes after another tool already got through this tenant is read as
-  // the signed-in person's role lacking that one tool's NEBULA_MCP_TOOLS action,
-  // since the flag would have denied the earlier call too. This is a guess, not
-  // a fact the tenant states: a session whose very first call happens to be one
-  // the role lacks would read the same as a flag that is off.
-  const succeededTenants = new Set();
+  // The tools whose server applies custom code edits itself (`SERVER_EDITS_META`).
+  const serverEdits = new Set();
   const listed = (replies) => replies.map((reply) => {
     const tools = reply?.result?.tools;
     if (!Array.isArray(tools)) return reply;
     for (const tool of tools) if (tool?.inputSchema) schemas.set(tool.name, tool.inputSchema);
+    for (const tool of tools) {
+      if (tool?._meta?.[SERVER_EDITS_META]) serverEdits.add(tool.name);
+      else serverEdits.delete(tool?.name);
+    }
     const shaped = tools.map((tool) => withAgent(withResultLimit(withFileInput(tool, target), target), target));
     if (shaped.length) lastTools = shaped;
     return { ...reply, result: { ...reply.result, tools: shaped } };
@@ -1076,6 +1198,8 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
   // that still holds the sheets' text, so a refused write of a builder with no
   // list says so and tells it to read again with `have: []`.
   const lists = new Map();
+  // App ids whose last publish could not be confirmed (`publish-wait.mjs`).
+  const unconfirmedPublishes = new Map();
   const keepTokens = async (msg, call, refuse = (text) => refused(msg.id, text)) => {
     const { agent, ...args } = msg.params.arguments;
     if (!isAgentName(agent)) return refuse(`Nothing was sent: \`agent\` must be your builder name from the first line of your message, such as 10fcf2-app-agent-3, or main, in a-z, 0-9 and - only. It was ${JSON.stringify(agent)}.`);
@@ -1107,6 +1231,18 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
     // A write that is handed nothing starts no list, so the next refusal still says the bridge holds none.
     if (isRead || handed.length || lists.has(agent)) lists.set(agent, addTokens(startsAgain ? {} : (lists.get(agent) ?? {}), handed));
     return replies;
+  };
+  // Custom code edits (lib/custom-code-edits.mjs): each read goes straight to
+  // the tenant; each write goes through `call`, so it is sent like any other
+  // write of this tool, the builder's knowledge tokens included.
+  const codeEditReplies = async (ctx, msg, plan, call) => {
+    const host = msg.params.arguments.host ?? ctx.tenant;
+    const resultOf = (replies) => replies.find((reply) => reply?.id === msg.id)?.result;
+    const result = await writeCodeEdits(plan, msg.params.arguments, {
+      read: async (name, args) => resultOf(await send(ctx, { jsonrpc: '2.0', id: msg.id, method: 'tools/call', params: { name, arguments: { host, ...args } } })),
+      write: async (args) => resultOf(await call({ ...msg, params: { ...msg.params, arguments: args } })),
+    });
+    return [{ jsonrpc: '2.0', id: msg.id, result }];
   };
   const send = async (ctx, msg) => {
     // The bridge has no fake tenant of its own: `UA_FAKE=1` only ever fools
@@ -1161,18 +1297,26 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
   // copy that cannot take it is not touched, and the whole branch is downloaded.
   const codebaseCall = async (ctx, msg) => {
     const args = msg.params?.arguments ?? {};
+    // The builder names itself so its checkout is its own (`<appId>/<branch>@<agent>`);
+    // a call that names none shares `<appId>/<branch>`. The name is the bridge's own
+    // input and is never sent to the tenant.
+    if (args.agent !== undefined && !isAgentName(args.agent)) {
+      return refused(msg.id, `Nothing was downloaded: \`agent\` must be your builder name from the first line of your message, such as 10fcf2-code-app-agent-3, or main, in a-z, 0-9 and - only. It was ${JSON.stringify(args.agent)}.`);
+    }
+    const agent = isAgentName(args.agent) ? args.agent : null;
+    const { agent: _agent, ...plain } = args;
     let since = null;
-    if (args.since === undefined && typeof args.branch === 'string' && ctx.home) {
-      const located = checkoutFolder(ctx.home, args.appId, args.branch);
+    if (plain.since === undefined && typeof plain.branch === 'string' && ctx.home) {
+      const located = checkoutFolder(ctx.home, plain.appId, plain.branch, agent);
       if (!located.problem) since = pullBase(located.folder);
     }
-    const asked = since ? { ...msg, params: { ...msg.params, arguments: { ...args, since } } } : msg;
+    const asked = { ...msg, params: { ...msg.params, arguments: since ? { ...plain, since } : plain } };
     const replies = await send(ctx, asked);
     const answers = [];
-    for (const reply of replies) answers.push(await codebaseReply(ctx, msg, reply));
+    for (const reply of replies) answers.push(await codebaseReply(ctx, msg, reply, { agent }));
     return answers;
   };
-  const codebaseReply = async (ctx, msg, reply, { retried = false } = {}) => {
+  const codebaseReply = async (ctx, msg, reply, { retried = false, agent = null } = {}) => {
     if (reply?.id !== msg.id || !reply.result) return reply;
     const body = toolJson(reply.result);
     if (!body?.ok) return reply;
@@ -1181,15 +1325,15 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
     let extra = {};
     if (body.changes?.encoding === 'patch' && typeof body.changes.patch === 'string' && !retried) {
       try {
-        unpacked = pullChanges(ctx.home, { appId: body.appId, branch: body.branch, since: body.since, head: body.head, patch: body.changes.patch });
+        unpacked = pullChanges(ctx.home, { appId: body.appId, branch: body.branch, since: body.since, head: body.head, patch: body.changes.patch, agent });
       } catch (error) {
         return { ...reply, result: toolText(`The pull was answered but not applied: ${error.message}`, true) };
       }
       if (unpacked.problem) {
-        const { since: _since, ...plain } = msg.params?.arguments ?? {};
+        const { since: _since, agent: _agent, ...plain } = msg.params?.arguments ?? {};
         const again = (await send(ctx, { ...msg, params: { ...msg.params, arguments: plain } })).find((r) => r?.id === msg.id);
         if (!again) return reply;
-        return codebaseReply(ctx, msg, again, { retried: true });
+        return codebaseReply(ctx, msg, again, { retried: true, agent });
       }
       const { changes, ...rest } = body;
       shown = rest;
@@ -1197,7 +1341,7 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
     } else {
       if (typeof body.code?.archive !== 'string') return reply;
       try {
-        unpacked = unpackCodebase(ctx.home, { appId: body.appId, branch: body.branch, head: body.head, archive: body.code.archive });
+        unpacked = unpackCodebase(ctx.home, { appId: body.appId, branch: body.branch, head: body.head, archive: body.code.archive, agent });
       } catch (error) {
         unpacked = { problem: error.message };
       }
@@ -1247,8 +1391,13 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
       })) }];
     }
     // `base` is the commit the copy is at: the engine lands the patch only while that
-    // is the branch's head, and answers `behind` — pull first — once it is not
-    const replies = await send(ctx, { ...msg, params: { ...msg.params, arguments: { ...args, patch: local.patch, base: checkout.head ?? undefined } } });
+    // is the branch's head, and answers `behind` — pull first — once it is not.
+    // A push whose answer never arrives (the gateway gives up while the commit is
+    // still running) is read back before it is reported: `push-wait.mjs`, which
+    // waits as long as this tool is allowed to take.
+    const sent = { ...msg, params: { ...msg.params, arguments: { ...args, patch: local.patch, base: checkout.head ?? undefined } } };
+    const replies = await pushAndConfirm({ msg: sent, base: checkout.head ?? null, now, sleep,
+      waitMs: callTimeoutMs(sent), send: (message) => send(ctx, message) });
     const body = toolJson(replies.find((reply) => reply?.id === msg.id)?.result);
     if (body?.committed === true && typeof body.commit === 'string') {
       // a failure here only costs the next pull a replay of what is already there
@@ -1344,7 +1493,7 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
     if (!ctx.cookie) throw new UaError('AUTH_EXPIRED', { host: ctx.tenant });
     // Who is signed in, read once per bridge process before the arguments are
     // even read. The production refusal this used to also decide now runs
-    // server-side (the tenant's `enable_nebula_tools` flag gates llm-tools).
+    // server-side (the tenant's NEBULA_MCP_TOOLS module gates llm-tools).
     // Kept on the context only, for naming the person in a permission refusal.
     const authenticated = await identify(ctx.tenant, { cookie: ctx.cookie });
     return authenticated?.email ? { ...ctx, identity: { ...ctx.identity, userEmail: authenticated.email } } : ctx;
@@ -1373,6 +1522,22 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
     onListFailed(new Error('The tenant listed no tools.'));
     return replies;
   };
+  // The saved code of the automation a run tool names, or `{ problem }`.
+  const savedCodeOf = async (ctx, { id, read, field }, args) => {
+    const workflowId = args?.[id];
+    if (typeof workflowId !== 'string' || !workflowId.trim()) return { problem: `Nothing was sent: name the automation to run in \`${id}\`.` };
+    const cantRead = (why) => ({ problem: `Nothing was sent: the run was not started because the code of automation ${workflowId} could not be read to check it for a delete step (${why}). Read it with ${read}, then run it again.` });
+    let replies;
+    try {
+      replies = await send(ctx, { jsonrpc: '2.0', id: `delete-gate-${workflowId}`, method: 'tools/call', params: { name: read, arguments: { [id]: workflowId } } });
+    } catch (error) { return cantRead(error?.message ?? String(error)); }
+    const result = (Array.isArray(replies) ? replies : [replies]).find((reply) => reply?.result || reply?.error);
+    const text = result?.result?.content?.[0]?.text;
+    if (!result?.result || result.result.isError || typeof text !== 'string') return cantRead(result?.error?.message ?? (typeof text === 'string' ? text.slice(0, 200) : 'no reply'));
+    let answer;
+    try { answer = JSON.parse(text); } catch { return cantRead('the reply was not JSON'); }
+    return typeof answer?.[field] === 'string' ? answer[field] : cantRead(`the reply had no ${field}`);
+  };
   const forward = async function forward(msg) {
     if (msg.method === 'initialize') {
       return [{ jsonrpc: '2.0', id: msg.id, result: {
@@ -1396,21 +1561,27 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
       ctx = await readyContext(msg, ctx);
       if (!ctx) throw new UaError('NOT_STARTED');
       const name = isTool ? msg.params?.name : null;
-      if (argsFileOf(name) || textFileOf(name) || isFileUpload(name, target)) {
+      if (argsFileOf(name) || textFileOf(name) || isFileUpload(name, target) || name === ICON_UPLOAD) {
         const folders = [ctx.home, sessionHome(process.env.CLAUDE_CODE_SESSION_ID), process.cwd(), ...tempFolders].filter(Boolean);
         const args = msg.params.arguments ?? {};
         const checked = argsFileOf(name) ? argsFileArguments(args, argsFileOf(name), schemas.get(name), folders)
           : textFileOf(name) ? textFileArguments(args, textFileOf(name), schemas.get(name), folders)
-            : publicFileArguments(args, folders, name);
+            : name === ICON_UPLOAD ? iconFilesArguments(args, folders)
+              : publicFileArguments(args, folders, name);
         if (checked.problem) return refuse(checked.problem);
         msg = { ...msg, params: { ...msg.params, arguments: checked.args } };
       }
+      // A side of custom code sent as `edits` goes to a tenant that applies
+      // edits itself as it is. For any other tenant the bridge reads, edits and
+      // writes it whole, with the version it read (`writeCodeEdits` below).
+      const codeEdits = isTool && target === APP_BUILDER && !serverEdits.has(name) ? customCodeEdits(name, msg.params.arguments) : null;
+      if (codeEdits?.problem) return refuse(codeEdits.problem);
       // open_workflow can write its code to a .ts file the builder names, so a long
       // automation is never retyped from the reply; the file is checked before
       // anything is sent, and the tenant never sees `outFile`.
       let outFile = null;
       // The workspace each item this call names was in before it ran, read once by
-      // the gate below and used after to put back anything the write dropped.
+      // the workspace gate and used after to put back anything the write dropped.
       const workspacesBefore = [];
       if (outFileOf(name) && msg.params.arguments?.[outFileOf(name).input] !== undefined) {
         const { [outFileOf(name).input]: file, ...args } = msg.params.arguments;
@@ -1423,8 +1594,18 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
       // the tool can refuse it when someone else saved in between. Refused here,
       // it is sent nowhere and marks no cache. It runs before the delete gate,
       // so a person's yes is never spent on a call this check would refuse.
-      if (isTool) {
+      // Custom code edits name no version: the bridge sends the one it reads,
+      // or the tenant applies them to what is stored when it writes.
+      if (isTool && !codeEdits && !(target === APP_BUILDER && isEditsOnlyCall(name, msg.params?.arguments))) {
         const problem = missingVersionProblem(name, msg.params?.arguments, schemas.get(name));
+        if (problem) return refuse(problem);
+      }
+      // One folder works in one tenant workspace. In a workspace, a write on an
+      // item in another one is refused here, before anything is sent and before
+      // the delete gate, so a person's yes is never spent on it. The item's own
+      // workspace is read live: the folder's copy may be older than a move.
+      if (isTool && inWorkspace(ctx)) {
+        const problem = await workspaceGate(ctx, name, msg.params?.arguments, workspacesBefore);
         if (problem) return refuse(problem);
       }
       // Only the person's own yes lets a call that deletes something through,
@@ -1437,9 +1618,19 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
       // how an agent with no AskUserQuestion tool can still be asked. A client
       // that cannot be asked, or that fails to answer, falls through to the
       // refusal below, so the gate never opens by default.
-      const destructive = name ? destructiveCall(name, msg.params?.arguments) : null;
+      // A run carries no code, so the code it runs is read first: an automation
+      // saved earlier, by a person or another session, may delete on every run.
+      // A run whose code cannot be read is refused rather than sent unchecked.
+      let storedCode;
+      if (isTool && runToolOf(name)) {
+        storedCode = await savedCodeOf(ctx, runToolOf(name), msg.params?.arguments);
+        if (typeof storedCode !== 'string') return refuse(storedCode.problem);
+      }
+      const destructive = name ? destructiveCall(name, msg.params?.arguments, { storedCode }) : null;
       if (destructive) {
-        const key = callKey(name, msg.params?.arguments, ctx.tenant);
+        // The yes covers this run of this code: a save in between asks again.
+        const keyArgs = storedCode === undefined ? msg.params?.arguments : { ...msg.params?.arguments, savedCode: storedCode };
+        const key = callKey(name, keyArgs, ctx.tenant);
         if (!takeDeleteYes(key)) {
           const answer = elicit ? await elicit({ tool: name, summary: destructive.summary }) : 'unavailable';
           if (answer === 'decline') return refuse(`CONFIRM_DECLINED: ${destructive.summary}. The person answered no, so nothing was ${name === 'upload_public_file' ? 'uploaded' : 'deleted'}. Do not ask again unless they bring it up.`);
@@ -1460,14 +1651,8 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
         const problem = changesetGate(ctx, name, msg.params?.arguments);
         if (problem) return refuse(problem);
       }
-      // One folder works in one workspace. A write on an item in another one is
-      // refused here, before anything is sent: the item's own workspace is read
-      // live, because the folder's copy of it may be older than a move.
-      if (isTool) {
-        const problem = await workspaceGate(ctx, name, msg.params?.arguments, workspacesBefore);
-        if (problem) return refuse(problem);
-      }
-      if (isTool) msg = { ...msg, params: { ...msg.params, arguments: withWorkspace(name, withChangeTag(name, withUaTag(name, msg.params?.arguments), { home: ctx.home, sessionId: ctx.identity?.sessionId }), ctx.workspaceId) } };
+      if (isTool) msg = { ...msg, params: { ...msg.params, arguments: withChangeTag(name, withUaTag(name, msg.params?.arguments), { home: ctx.home, sessionId: ctx.identity?.sessionId }) } };
+      if (isTool && inWorkspace(ctx)) msg = { ...msg, params: { ...msg.params, arguments: withWorkspace(name, msg.params?.arguments, ctx.workspaceId) } };
       // Marked dirty in the `finally` below, once the reply says the write
       // actually went through: a save the tenant refused wrote nothing, and
       // marking the cache stale for it only makes a later read refuse to
@@ -1476,12 +1661,18 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
       const callTenant = (message) => (target === APP_BUILDER && message.method === 'tools/call' && message.params?.name === KNOWLEDGE
         ? readAllPages(message, (next) => send(ctx, next), schemas.get(KNOWLEDGE)?.properties?.nodes?.maxItems ?? MOST_NODES)
         : send(ctx, message));
-      const call = () => (target === CODE_BUILDER && name === CODEBASE ? codebaseCall(ctx, msg)
+      // `msg` is a parameter so custom code edits can send a write of their own.
+      const call = (msg) => (target === CODE_BUILDER && name === CODEBASE ? codebaseCall(ctx, msg)
         : target === CODE_BUILDER && name === PUSH && msg.params.arguments?.localPath !== undefined ? pushFromCheckout(ctx, msg)
         : target === CODE_BUILDER && name === DATA_SOURCES && msg.params.arguments?.localPath !== undefined ? dataSourcesIntoCheckout(ctx, msg)
+          : target === APP_BUILDER && name === 'publish_app' ? publishAndConfirm({ msg, send: (message) => send(ctx, message), pending: unconfirmedPublishes })
+          : target === DATA_PIPELINE && SETTLE_TOOLS.has(name) ? sendAndSettle({ msg, send: (message) => send(ctx, message) })
           : target === APP_BUILDER && isTool && KEEPS_TOKENS.has(msg.params?.name) && msg.params.arguments?.agent !== undefined
             ? keepTokens(msg, callTenant, refuse) : callTenant(msg));
-      replies = await call();
+      replies = codeEdits ? await codeEditReplies(ctx, msg, codeEdits, call) : await call(msg);
+      // A tenant without its own custom code edits gets the tag hashes an edit's
+      // `sha256` checks against added to its settings reads here.
+      if (target === APP_BUILDER && CODE_READS.has(name) && !serverEdits.has(EDITS_TOOL_OF[name])) replies = replies.map((reply) => withCustomCodeTags(name, reply));
       if (target === CODE_BUILDER && SKILL_READS.has(msg.params?.name)) replies = replies.map((reply) => screenedSkillReply(msg, reply));
       if (target === API_GATEWAY && KEY_TOOLS.has(msg.params?.name)) {
         replies = keepKeyOut(replies, { home: ctx.home, sessionId: ctx.identity?.sessionId }, msg.params.name, msg.params.arguments);
@@ -1489,20 +1680,18 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
       if (outFile) {
         replies = replies.map((reply) => (reply?.id === msg.id && reply.result ? { ...reply, result: withOutFile(reply.result, outFileOf(name), outFile) } : reply));
       }
-      // An app write goes through a route that sends no workspace header, and a
-      // header-less write means Global: the app UnifyApps Headless just edited
-      // would fall out of its workspace and be refused by the gate next time.
-      // Put it back.
+      // An app write can go through a route that sends no workspace header, and a
+      // header-less write means Global: the item just edited would fall out of its
+      // workspace and be refused by the gate next time. Put it back.
       if (isTool && workspacesBefore.length && !replyFailed(replies, msg.id)) {
         replies = await withKeptWorkspace(ctx, msg, replies, workspacesBefore);
       }
       if (isTool && target === CHANGESET) rememberChangesetAnswer(ctx, msg, replies);
       if (isTool) replies = await withCreatedLinks(ctx, target, msg, replies, linkCreated);
-      if (!isTool || !isPermissionRefusal(replies.find((reply) => reply?.id === msg.id))) {
-        if (isTool) succeededTenants.add(ctx.tenant);
-        return replies;
-      }
-      refusal = await permissionError(ctx, msg.params?.name, signInOf, succeededTenants.has(ctx.tenant));
+      const kind = isTool ? refusalKind(replies.find((reply) => reply?.id === msg.id)) : null;
+      if (!kind) return replies;
+      refusal = await refusalError(ctx, msg.params?.name, kind, signInOf);
+      if (!refusal) return replies;
     } finally {
       if (mayInvalidateCache && wroteSomething(msg, replies)) markCacheDirty(ctx.home, msg.params?.name, msg.params?.arguments);
     }
@@ -1521,31 +1710,37 @@ async function linkToSolution(ctx, refs) {
   // another one, and the rows are mirrored into it (see `changesetStates`).
   approveFolder(ctx.home);
   const solutionId = ctx.identity.solutionId;
-  const service = serviceFor(ctx.tenant, { storage: ctx.storage, home: ctx.home, sessionId: ctx.identity.sessionId, solutionId, workspaceId: ctx.workspaceId });
+  const service = serviceFor(ctx.tenant, { storage: ctx.storage, home: ctx.home, sessionId: ctx.identity.sessionId, solutionId,
+    ...(inWorkspace(ctx) ? { workspaceId: ctx.workspaceId } : {}) });
   return linkEntityRefs({ home: ctx.home, service, state: { solutionId } }, refs);
 }
 const READ_KINDS = new Set(['object', 'automation', 'app', 'ai-agent']);
+const REPAIRABLE_KINDS = new Set(['app', 'object', 'automation']);
+/** Whether the tenant refused this call, so there is nothing to keep in place. */
+function replyFailed(replies, id) {
+  const reply = replies.find((item) => item?.id === id);
+  return !reply?.result || reply.result.isError === true;
+}
 /**
- * Keep what a create just made inside this folder's workspace.
+ * Keep what a call made or changed inside its workspace, in a folder that works
+ * in one.
  *
  * A create can place its entity and then lose it: an app's create writes again
  * on its own (the domain mapping, the first page) through a route that sends no
- * workspace header, and a header-less write means Global — an app created in a
- * workspace read back in Global at version 1 on a test tenant. The entity would
- * then be refused by the gate above, so the folder could not finish what it had
- * just made. Read back and put it right.
+ * workspace header, and a header-less write means Global. The entity would then
+ * be refused by the gate, so the folder could not finish what it had just made.
+ * Each entity goes back to its own workspace: the folder's for something this
+ * call created, the one it was in for something this call changed.
  *
  * Never fails the call: the entity exists either way, and the reply says so when
  * it could not be moved.
  */
 async function withKeptWorkspace(ctx, msg, replies, refs) {
+  if (!inWorkspace(ctx)) return replies;
   const stranded = [];
   for (const ref of refs) {
-    // Each entity goes back to ITS OWN workspace: the folder's for something this
-    // call created, the one it was in for something this call changed. A folder
-    // in no workspace still puts another workspace's app back where it was.
     const wanted = ref.workspaceId ?? ctx.workspaceId;
-    if (!REPAIRABLE_KINDS.has(ref.kind) || !wanted || Number(wanted) === 0) continue;
+    if (!REPAIRABLE_KINDS.has(ref.kind) || isGlobalWorkspace(wanted)) continue;
     // eslint-disable-next-line no-await-in-loop -- one read and at most one write per entity
     const kept = await repairEntityWorkspace(ctx.tenant, ref.kind, ref.id, wanted, { cookie: ctx.cookie });
     if (!kept) stranded.push(ref);
@@ -1557,13 +1752,6 @@ async function withKeptWorkspace(ctx, msg, replies, refs) {
     ? { ...reply, result: { ...reply.result, content: [...(Array.isArray(reply.result.content) ? reply.result.content : []), { type: 'text', text: note }] } }
     : reply));
 }
-const REPAIRABLE_KINDS = new Set(['app', 'object', 'automation']);
-/** Whether the tenant refused this call, so there is nothing to keep in place. */
-function replyFailed(replies, id) {
-  const reply = replies.find((item) => item?.id === id);
-  return !reply?.result || reply.result.isError === true;
-}
-
 async function withCreatedLinks(ctx, target, msg, replies, link) {
   if (!ctx?.home || !ctx.identity?.solutionId || ctx.tenantOnly) return replies;
   const refs = createdEntityRefs({ server: target, tool: msg.params?.name, args: msg.params?.arguments, replies, requestId: msg.id });
@@ -1701,10 +1889,8 @@ export function main(target = process.argv[2]) {
     inFlight++;
     const answer = msg.method === 'tools/list' && homeProblem ? Promise.reject(homeProblem) : forward(msg);
     answer.then(replies => {
-      if (msg.method === 'tools/list') {
-        const tools = replies.find(reply => reply?.id === msg.id)?.result?.tools;
-        if (tools) { listProblem = null; started.save({ tools: tools.length, ...(homeProblem ? {} : { problem: undefined }) }); }
-      }
+      const tools = msg.method === 'tools/list' ? replies.find(reply => reply?.id === msg.id)?.result?.tools : null;
+      if (tools) { listProblem = null; started.save({ tools: tools.length, ...(homeProblem ? {} : { problem: undefined }) }); }
       if (msg.method === 'tools/list' && replies.some(reply => reply?.result?.tools?.length)) relistWait = RELIST_FIRST_MS;
       replies.forEach(reply => writeReply(msg, reply));
     }).catch(error => {

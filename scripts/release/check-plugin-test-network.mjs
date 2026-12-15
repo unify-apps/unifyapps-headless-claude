@@ -6,6 +6,7 @@ const broken = (code) => Object.assign(new TypeError('fetch failed'), { cause: O
 
 globalThis.fetch = async (url, init = {}) => {
   const { hostname, pathname } = new URL(url);
+  if (hostname === 'api.github.com') { if (CASES.github) throw broken(CASES.github); return json('ok'); }
   if (hostname === 'github.com') throw broken('ENOTFOUND');
   if (pathname === '/api/user-context') {
     if (CASES.tenant) throw broken(CASES.tenant);

@@ -38,6 +38,7 @@ const FACTS = {
   load: () => os.loadavg().map((n) => n.toFixed(1)).join(' ') + ` on ${os.cpus().length} cores`,
   node: () => `${process.version} at ${process.execPath}`,
   nodesOnPath: () => [...new Set(String(process.env.PATH ?? '').split(path.delimiter).filter(Boolean).map((dir) => path.join(dir, WINDOWS ? 'node.exe' : 'node')).filter((file) => fs.existsSync(file)))],
+  bash: () => run('bash', ['--version']).split('\n')[0],
   claude: () => run(WINDOWS ? 'claude.exe' : 'claude', ['--version']),
   app: () => process.env.CLAUDE_CODE_ENTRYPOINT ?? 'gives no name',
   folder: () => process.cwd(),

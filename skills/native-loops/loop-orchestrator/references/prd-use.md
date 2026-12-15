@@ -32,11 +32,11 @@ the `R<n>` and `A<n>.<m>` lines its job touches, never the whole PRD.
 
 | Loop | Uses the PRD | Changes it |
 | --- | --- | --- |
-| `/ua:native-scope-loop`, `/ua:app-scope-loop` | writes it | every run |
-| `/ua:native-build-loop` | plans against it: a feature's acceptance lines are the PRD's `A<n>.<m>` lines when it has them, and a feature it does not cover becomes a new requirement after the build | at the finish, § Keeping it current after a build |
-| `/ua:native-fix-loop` | only when a ticket or a reported issue does not say what should happen, or needs more context: the `R<n>` or `A<n>.<m>` line that does becomes the issue's expected result, cited by its id | never |
-| `/ua:app-discover-test-loop` | its input: each case comes from a requirement and cites its `R<n>` and `A<n>.<m>` ids | never |
-| `/ua:app-build-test-loop`, `/ua:app-run-test-loop` | to read what a case, a journey or a result is meant to prove | never |
+| `ua:native-scope-loop`, `ua:app-scope-loop` | writes it | every run |
+| `ua:native-build-loop` | plans against it: a feature's acceptance lines are the PRD's `A<n>.<m>` lines when it has them, and a feature it does not cover becomes a new requirement after the build | at the finish, § Keeping it current after a build |
+| `ua:native-fix-loop` | only when a ticket or a reported issue does not say what should happen, or needs more context: the `R<n>` or `A<n>.<m>` line that does becomes the issue's expected result, cited by its id | never |
+| `ua:app-discover-test-loop` | its input: each case comes from a requirement and cites its `R<n>` and `A<n>.<m>` ids | never |
+| `ua:app-build-test-loop`, `ua:app-run-test-loop` | to read what a case, a journey or a result is meant to prove | never |
 | `native-audit`, `native-triage` | a finding or a triaged item that contradicts an `A<n>.<m>` line says so, with the id | never |
 
 ## Keeping it current after a build
@@ -44,7 +44,7 @@ the `R<n>` and `A<n>.<m>` lines its job touches, never the whole PRD.
 At the build loop's finish, after `ua plan finish`:
 
 1. **No PRD.** Skip the rest. The closing summary says: "<app> has no PRD;
-   `/ua:native-scope-loop` writes one." (on WEB, `/ua:app-scope-loop`).
+   `/ua:scope-loop <app> whole app` writes one."
 2. **Write the next version** as `R/prd-next.md`: the whole current version
    (`ua prd get <app> --json`, its `text`), changed only for what this run
    built and proved:

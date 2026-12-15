@@ -26,10 +26,14 @@ So the main session reads **counts-and-names views only**. Every `cache`
 command below answers from the local snapshot, in one screen, with no
 round trip.
 
-When a page needs reading in full — a page the ask rewrites, a page whose
-logic nothing shallower explains — dispatch a subagent for that page with
-one question, and take its summary. Never read the page body in the main
-session.
+A question about one part of a page has a narrow view by name, answered
+here in one screen: what a list filters is `cache ds <pageId> --name
+<data source>`, what a block shows is `cache blocks <pageId> --name
+<block>`, what a binding reads is `cache keys <pageId> --name <name>`, and
+where a value appears is `cache grep <value>`. Only when a page needs
+reading in full, for logic none of these explains, dispatch a subagent for
+that page with one question, and take its summary. Never read the page body
+in the main session.
 
 ## One refresh, then the cache
 
@@ -77,9 +81,10 @@ around it.
 | `cache form <pageId>` | each Form block's fields in order with type, label, widget, required, limits, lookup data source and the binding that reads each |
 | `cache deps <pageId>` | the edges the page declares, from every block `dpOn` and `dataSourceIds` |
 | `cache keys <pageId>` | the names a binding on the page can read, each with its expression |
+| `cache blocks <pageId> --name <block>` | one block's stored config: the text or value it shows and what it binds |
 | `cache obj <objectId>` | the object's fields with types, formats, picklist codes, lookup targets, required and query flags, and its indexes |
 | `cache wf <automationId>` | the automation's nodes with titles and resources, its trigger with inputs and outputs, and what is deployed |
-| `cache grep <pattern>` | every block, page function, page variable and data source of every cached page whose text, name, binding or config matches |
+| `cache grep <pattern>` | every block, page function, page variable and data source of every cached page whose text, name, binding or config matches; with `--automations`, every node of every cached automation whose config matches, instead |
 | `cache limits` | what the cache never holds, and which tool owns each answer |
 
 `cache grep` is how a target is grounded by name when the ask names a

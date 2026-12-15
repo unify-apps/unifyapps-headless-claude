@@ -2,67 +2,88 @@
 name: scope-loop
 description: Turns an idea, call notes, a draft PRD, Figma frames, a ticket or "extend this" into an approved PRD, a plan and tickets, in one command, by working out what the ask is about (a web app, a Code Builder app, a mobile app, one feature of an app that exists, an AI agent, or an automation) and running that thing's own scope loop to the end. Use when the person types /ua:scope-loop, or asks to write a PRD, plan or scope something without naming what it runs on.
 argument-hint: "<idea, PRD, ticket key, Figma link or app> [whole app]"
-allowed-tools: Bash(node:*), Bash(bash:*), Read, Write, Skill, AskUserQuestion, ToolSearch
+allowed-tools: Bash(node:*), Bash(bash:*), Read, Write, Skill, AskUserQuestion, ToolSearch, Agent
 ---
 
 # Scope loop
 
-One front door. It works out what the ask is about, then hands the whole run
-to that thing's own loop and follows it to the end. It plans nothing itself
-and asks at most one question of its own.
+One front door for every scope. It finds what the ask is about and gives it
+to that thing's own scope loop: a web app, a mobile app, one feature of an
+app that exists, an AI agent, or a set of automations. That loop writes the
+PRD, the plan and the tickets. The front door plans nothing itself and asks
+only what the target needs.
 
-`T` is `node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/loop-orchestrator/scripts/loops.mjs" target`.
+Names in this file and in every scope loop's how-to: `R` is the run folder
+the start step makes, `<piece>` the piece's id in `R/scope.json` (`p1`) and
+`R/<piece>/` its own folder. The steps command is
+`node "${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/steps.mjs"`, written out in full
+in every call like every other command.
 
-## Decide what it is about
+The run's goal is `scope`: start opens it with
+`node "${CLAUDE_PLUGIN_ROOT}/loop-kit/loops.mjs" run start --goal scope --platform WEB --scope "<the ask, as the person wrote it>" --json`
+and runs the start check with `--loop scope-loop`. Its scope writes
+`"frontDoor": "scope-loop"` into `R/scope.json`.
 
-1. **Read the ask.** Everything after the command: words, a ticket key or
-   link, a Figma link, an app's name, id or URL. Run
-   `T "<the ask>" --verb scope --kind <kind> --json`, with the kind you read the ask to be (and `--app` for an app) as [which loop](../../skills/native-loops/loop-orchestrator/references/which-loop.md) says (add `--whole` when the person said the
-   whole app). It answers what the ask is, and which loop runs it:
-   `target` (`web-app`, `code-app`, `native-app`, `ai-agent`, `automation`,
-   `ticket`, `design` or `unknown`), the entity when one is cached (`id`,
-   `name`, `existing`), and `command`.
-2. **A ticket** (`target: ticket`). Open
-   [ticket sources](../../skills/native-loops/loop-orchestrator/references/ticket-sources.md)
-   § Read a ticket and follow its steps before naming what it is about: the
-   description, every comment, and every screenshot and recording in them,
-   written to its ticket file. Name the
-   thing it is about: an app, agent or automation in its words, comments,
-   links or screenshots, or the platform it names. Run `T` again with that
-   name or link. A ticket that names nothing anywhere is an ask in words:
-   run `T` with its title, description and comments.
-3. **A design link** (`target: design`). The frames belong to an app: the one
-   the ask names, else the solution's one app, else ask which. Run `T` again
-   with the app.
-4. **Unknown** (`target: unknown`). One AskUserQuestion, "What is this for?",
-   four options in this order: a web app, a mobile app, an AI agent, an
-   automation; the hint first when `T` gave one. Never guess. Run `T` again
-   with the answer as words.
-5. **No loop for it** (`command` empty, a reason). A thing with no scope
-   loop (an object model on its own, a connector): say so in one line and
-   the manual path, "Ask for it in chat; UnifyApps Headless plans and builds
-   it through its builder agents." Stop.
+## The order
 
-## Hand over
+1. **The front door's steps**, each by its how-to:
+   [start](../../loop-kit/nodes/front-door/start.md), [intake](../../loop-kit/nodes/front-door/intake.md), [scope](nodes/scope.md).
+2. **The piece.** `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/steps.mjs" --run "R"`
+   prints the piece: `can go` or `finished`, and its next step.
+   `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/steps.mjs" --run "R" --piece p1`
+   prints its chosen steps in order, each with its how-to, the steps left out
+   with the reason, and the `next` one. Do that step by its how-to, with the
+   piece's entry in `R/scope.json` and its folder `R/p1/`, then run the same
+   command again.
+3. **Finish**, once the steps command prints `every piece finished` (or
+   `halted`): [finish](../../loop-kit/nodes/front-door/finish.md). It says the
+   PRD version and the tickets first, in build order, each with the command
+   that starts it.
 
-Load the loop `T` named, `ua:<command>`, with the Skill tool, and follow it
-as written with the same ask, from its first step to its stop fact. It asks
-its own questions; its closing summary is this command's. Say in one line
-which loop took the run and why: "Demo web app [e_…]: web-app → /ua:app-scope-loop".
+## The rule
 
-| It is about | Runs |
-| --- | --- |
-| a new web app, or a Code Builder app, or the whole of one that exists | `/ua:app-scope-loop` |
-| a new mobile app, or the whole of one that exists | `/ua:native-scope-loop` |
-| one feature of an app that exists, on either platform | `/ua:feature-prd-loop` |
-| an AI agent, new or to extend | `/ua:ai-agent-scope-loop` |
-| an automation or a set of them, new or to extend | `/ua:automation-scope-loop` |
+- A step is done when its how-to writes its proof, `R/<piece>/proofs/<step>.json`.
+  Write it only once the step's work is done, and never for a step you did
+  not do: a step with no proof is the piece's next step.
+- The piece walks its own steps in the order above. Its `approve` is its
+  plan approval: one question naming the tickets, and the empty app or agent
+  a new one starts as. It is asked every time; nothing is filed or made
+  before the yes. A scope piece of a thing that exists saves no plan.
+- Builders go only through `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/steps.mjs" --run "R" --release`,
+  as [builders](../../loop-kit/nodes/front-door/builders.md) says: the one
+  task that makes a new app or agent empty, and nothing else.
+- Never end your turn while the steps command names a step you can do now,
+  unless that step waits on the person's answer. A line a step says to the
+  person (which loop takes the piece, a round's count) is not an ending: go
+  on in the same turn.
+- A `problem` line is fixed before anything else: it names the file and what
+  is wrong. Never read the plugin's own code, another run's folder, or search
+  the disk to understand a step or a problem: the how-to and the line say
+  what to do; still unclear, say so and ask the person.
+- A step that finds the run cannot go on, or the person's "keep it for
+  later", writes `R/stop.json` as `{ "why": "<piece>: <what stopped it>" }`.
+  The steps command then prints `halted`: do finish. The PRD draft stays on
+  the solution for a later run.
+
+## Questions to the person
+
+Ask only what a how-to says to ask: the target while it is unclear
+(intake), what the ask is for when the router cannot tell (scope), the run
+settings, each PRD round's questions, the PRD approval and the plan
+approval (the piece's steps). Every other choice has a default the how-to
+names.
+
+## The end
+
+The run ends when the finish step has written the closing summary; say it,
+with the links it names. The loop never builds a page, an object, an
+automation or an agent's parts: each ticket is one `/ua:build-loop` run the
+person starts in a new session, the foundation ticket first.
 
 ## Self-review
 
-The specific loop's self-review covers the run. One signal is this command's:
-when you had to ask what the ask was about, or a ticket named nothing, add it
-to the run the specific loop opens,
-`node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/loop-orchestrator/scripts/loops.mjs" signals add --run <its run folder> --key router-miss --stage route --reason "<what was missing>"`,
-so its
-self-review and the shared [self-review rules](../../skills/native-loops/loop-orchestrator/references/self-review.md) carry it.
+The finish step runs the shared
+[self-review](../../loop-kit/rules/self-review.md).
+One signal is this command's: when you had to ask what the ask was about, or a
+ticket named nothing, add it with
+`node "${CLAUDE_PLUGIN_ROOT}/loop-kit/loops.mjs" signals add --run "R" --key router-miss --stage route --reason "<what was missing>"`.

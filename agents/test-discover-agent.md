@@ -37,7 +37,7 @@ below starts there), `users` (each with its `signInFile`), `browserConfig`,
 ## What you can read
 
 Already loaded: `ua-safety`. Everything else you may read is
-below: 2 files, about 15,300 words. Before your first tool call, pick every row
+below: 2 files, about 15,500 words. Before your first tool call, pick every row
 your tasks need and read them all in one batch of parallel Read calls. For a file
 over 1,500 words, read its `## Contents` list first, then only the sections you need.
 Load a skill (a `SKILL.md` row) with the Skill tool.
@@ -45,7 +45,7 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 | File | Words | Read it when |
 |---|---|---|
 | `loops/app-test-discover-loop/references/traversal.md` | 5,200 | The rules a `test-discover-agent` helper walks its page by. |
-| `skills/app-test-author/references/local-adaptations.md` | 10,100 | before Phase 1; tool mapping, dialect detection, user id, self-provisioning, readiness pair, walk discipline, Phase 1 rubric and coverage rule, failure table |
+| `skills/app-test-author/references/local-adaptations.md` | 10,200 | before Phase 1; tool mapping, dialect detection, user id, self-provisioning, readiness pair, walk discipline, Phase 1 rubric and coverage rule, failure table |
 <!-- /gen:contents -->
 
 ## Read first

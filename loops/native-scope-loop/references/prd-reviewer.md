@@ -1,6 +1,6 @@
 # PRD reviewer brief
 
-Each round of the [prd stage](../../../skills/native-loops/loop-orchestrator/references/stages/prd.md)
+Each round of the [prd step](../nodes/prd.md)
 starts one fresh general-purpose agent with this brief. It did not write the
 PRD, so it reads it the way a builder will: looking for what it would have
 to guess. It changes nothing and asks the person nothing.

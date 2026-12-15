@@ -2,91 +2,92 @@
 name: test-loop
 description: The test lifecycle in one command with three modes. discover writes and reviews the cases from the PRD; build turns the approved cases into something that runs (Test Studio for a web app, an evaluation for an AI agent; a mobile app has no test loops); run executes them and writes the report. It works out what the ask is about and runs that thing's own test loop for the mode to the end. Use when the person types /ua:test-loop, or asks to write, automate or run tests without naming what it runs on.
 argument-hint: "<discover [--walk] | build | run> <app, ticket or URL> [suite or plan, for run]"
-allowed-tools: Bash(node:*), Bash(bash:*), Read, Write, Skill, AskUserQuestion, ToolSearch
+allowed-tools: Bash(node:*), Bash(bash:*), Read, Write, Edit, Skill, AskUserQuestion, ToolSearch, Agent
 ---
 
 # Test loop
 
-One front door with three modes. It works out what the ask is about, then
-hands the whole run to that thing's own test loop for the mode and follows it
-to the end. It writes, automates and runs nothing itself, and asks at most
-two questions of its own: the mode, and the app.
+One front door with three modes: `discover` writes and reviews the cases, `build` turns the approved ones into
+tests that run, `run` runs them and reports. It works out what the ask is about and gives it to that thing's own
+test loop for the mode. That loop's steps run here as a piece of this run, or, while it has no steps of its own,
+the whole run is handed to it. The front door writes, automates and runs nothing itself, and asks at most two
+questions of its own: the mode, and the app.
 
-`T` is `node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/loop-orchestrator/scripts/loops.mjs" target`.
+Names in this file and in every test loop's how-to: `R` is the run folder the start step makes, `<piece>` the
+piece's id in `R/scope.json` (`p1`) and `R/<piece>/` its own folder, `<plan>` the piece's own plan when its loop
+saves one. The steps command is `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/steps.mjs"`, written out in full in
+every call like every other command.
 
-## The mode
+## Before the run
 
-The first word after the command: `discover`, `build` or `run` (`design`
-and `automate`, the older words, mean `discover` and `build`). Without one,
-read the ask: "write cases", "test cases", "review the cases" is `discover`;
-"automate", "build the tests", "into Test Studio", "journeys" is `build`;
-"run", "execute", "report" is `run`. Still unclear: one AskUserQuestion with
-the three modes, in order. The modes chain: discover, then build, then run;
-a loop whose input is missing says so and names the mode that makes it.
+When the ask names its mode, run the router on it first, as [scope](nodes/scope.md) steps 4 and 5 say, with no
+run open. A command the [hand-off](nodes/scope-handoff.md) table lists, or no `command`: do hand-off with no run
+(no `R/handoff.json`, no finish) and stop or hand over there. Anything else, or an open mode: open the run.
 
-`discover --walk` asks the discover loop to walk the live app first and add
-what it finds beside the PRD cases, for a web app or a Code Builder app.
-On a mobile app or an AI agent, say in one line "A walk is for web apps in
-Test Studio" and run the mode without it.
+## The order
 
-## Decide what it is about
+1. **The front door's steps**, each by its how-to:
+   [start](../../loop-kit/nodes/front-door/start.md), [intake](../../loop-kit/nodes/front-door/intake.md),
+   [scope](nodes/scope.md). The run's goal is `test-author` (a `test` run in the shared how-tos): start opens it with
+   `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/loops.mjs" run start --goal test-author --platform WEB --scope "<the ask, as the person wrote it>" --json`,
+   and its start check is
+   `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/adapters/claude-code/preflight/start-check.mjs" run --loop test-loop --run "R"`.
+2. **The pieces.** `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/steps.mjs" --run "R"` prints the piece: `can go` or
+   `finished`, with its next step. `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/steps.mjs" --run "R" --piece <piece>`
+   prints its chosen steps in order, each with its how-to, the steps left out with the reason, and the `next` one.
+   Do that step by its how-to, with the piece's entry in `R/scope.json` and its folder `R/<piece>/`, then run the
+   same command again. `halted` after a hand-off: do finish, then hand over as
+   [hand-off](nodes/scope-handoff.md) says.
+3. **Finish**, once the steps command prints `every piece finished` (or `halted`):
+   [finish](../../loop-kit/nodes/front-door/finish.md). It says the result with its links first and offers the
+   cleanup in one chat line; [cleanup](../../loop-kit/nodes/front-door/cleanup.md) runs only when the person asks
+   for it.
 
-1. **Read the ask.** The words after the mode, without `--walk`: an app's
-   name, id or URL, a ticket key or link, or words; in `run` mode a suite or
-   plan name after the app stays in the ask. Run
-   `T "<the ask>" --verb test --mode <mode> --kind <kind> --json`, with the kind you read the ask to be (and `--app` for an app) as [which loop](../../skills/native-loops/loop-orchestrator/references/which-loop.md) says. It answers `target`,
-   the entity when one is cached, and `command`, or a `reason` when there
-   is none.
-2. **A ticket** (`target: ticket`). Open
-   [ticket sources](../../skills/native-loops/loop-orchestrator/references/ticket-sources.md)
-   § Read a ticket and follow its steps before naming what it is about (the
-   description, every comment, and every screenshot and recording in them),
-   and name the app or agent it is
-   about from its words, comments, links or screenshots. In `run` mode a ticket names a fix to
-   verify: a WEB app's ticket goes to `/ua:app-test-signoff-loop` with the
-   key and the app's URL. A MOBILE app or an AI agent has no signoff loop:
-   run `T` again with the app or agent (when the words around the ticket say
-   mobile, `T` answers that reason instead of the signoff loop). In every
-   other mode, run `T` again with the app or agent.
-3. **Unknown** (`target: unknown`), or a design link (`target: design`).
-   The app or agent the ask names, else the solution's one app, else one
-   AskUserQuestion, "Which app?", the cached apps and agents as options (at
-   most four). Never guess. Run `T` again with the answer.
-4. **An automation** (`target: automation`). It has no test loops: say the
-   reason `T` gives, name `/ua:automation-build-loop` and
-   `/ua:automation-fix-loop`, whose test runs prove it, and stop.
+A piece's steps share these how-tos: [builders](../../loop-kit/nodes/front-door/builders.md) (a piece that saves a
+plan sends its builders and reads their reports), [escalate](../../loop-kit/nodes/front-door/escalate.md) and
+[piece lines](../../loop-kit/nodes/front-door/piece-lines.md) (its part of the closing summary).
 
-## Hand over
+## The rule
 
-Load the loop `T` named, `ua:<command>`, with the Skill tool, and follow it
-as written with the same ask, `--walk` passed on with it, from its first
-step to its stop fact. It asks its own questions; its closing summary is
-this command's. Say in one line which loop took the run and why.
+- A step is done when its how-to writes its proof, `R/<piece>/proofs/<step>.json`. Write it only once the step's
+  work is done, and never for a step you did not do: a step with no proof is the piece's next step.
+- A test piece that writes nothing on the tenant before its run saves no plan: its `approve` writes
+  `{ "skipped": true, "why": "..." }` as its own how-to says. A piece that builds on the tenant through builders
+  saves its plan at approve, and its builders go only through
+  `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/steps.mjs" --run "R" --release`, as
+  [builders](../../loop-kit/nodes/front-door/builders.md) says.
+- A `background` step is started and left to run. A `foreground` step is done in this turn.
+- Never end your turn while the steps command names a step you can do now, unless that step waits on the person's
+  answer. A wait on the person is always an AskUserQuestion, so the turn does not end while it waits. A line a step
+  says to the person (which loop takes the piece, the counts so far) is not an ending: go on in the same turn.
+- A step that waits on an agent it started in the background (a judge, a helper, an author) writes
+  `R/waiting.json` as `{ "on": "<the agent>", "since": "<now, ISO>" }` and ends the turn: the agent's report wakes
+  you. Delete the file when the report comes, then go on. Never wait on a file the agent's how-to does not name: a
+  live run polled for a `.judge-done` no one writes and lost ten minutes.
+- A `problem` line is fixed before anything else: it names the file and what is wrong. A
+  `problem proof <file> <what>` line names a proof that lacks what its step must hold: fix that file, and the step
+  counts as done. Never read the plugin's own code (a file a how-to names, such as the `graph.json` approve reads,
+  is not code), another run's folder, or search the disk to understand a step
+  or a problem: the how-to and the line say what to do; still unclear, say so and ask the person.
+- A step that finds the run cannot go on writes `R/stop.json` as `{ "why": "<piece>: <what stopped it>" }`. The
+  steps command then prints `halted`: do finish. When the person asks to stop or pause, write `R/stop.json` with
+  their words and end the turn.
+- A test loop never changes the app, the agent or their data to make a case pass, and never writes or approves a
+  case for the person.
 
-| Mode | A web app or a Code Builder app | An AI agent |
-| --- | --- | --- |
-| `discover` | `/ua:app-discover-test-loop` | `/ua:ai-agent-design-test-loop` |
-| `build` | `/ua:app-build-test-loop` | `/ua:ai-agent-automate-test-loop` |
-| `run` | `/ua:app-run-test-loop` | `/ua:ai-agent-run-test-loop` |
-| `run` on a ticket | `/ua:app-test-signoff-loop <ticket> for <app URL>` | `/ua:ai-agent-run-test-loop` |
+## Questions to the person
 
-A mobile app has no test loops: say the reason `T` gives, name
-`/ua:native-build-loop` and `/ua:native-fix-loop`, whose checks on a simulator
-prove its pages, and stop.
+Ask only what a how-to says to ask: the mode and the app when the ask does not say (scope), what a piece's own
+how-tos ask, as many as they allow (its contract or settings, each review round, a run's spend), a fix past its
+limit (escalate), and a delete. Every other choice has a default the how-to names.
 
-A `run` asked with a code app pull request link ("run the tests my PR
-affects") is `/ua:app-test-affected`, not the run loop: it runs only the
-cases the PR's changed files reach, on the PR's preview.
+## The end
 
-An AI agent's tests are an evaluation (a dataset, metrics, an experiment);
-its loops keep the names `design` and `automate`.
+The run ends when the finish step has written the closing summary; say it, with the links it names. It is the
+piece's own closing lines, which already name the next mode's command, so do not add it again.
 
 ## Self-review
 
-The specific loop's self-review covers the run. One signal is this command's:
-when you had to ask what the ask was about, or a ticket named nothing. Once
-the loop has opened its run folder, add the signal with
-`node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/loop-orchestrator/scripts/loops.mjs" signals add --run <its run folder> --key router-miss --stage route --reason "<what was missing>"`
-and carry on; the loop's self-review and the shared
-[self-review rules](../../skills/native-loops/loop-orchestrator/references/self-review.md)
-carry it.
+The finish step runs the shared [self-review](../../loop-kit/rules/self-review.md). One signal is this command's:
+when you had to ask what the ask was about, or a ticket named nothing, add it with
+`node "${CLAUDE_PLUGIN_ROOT}/loop-kit/loops.mjs" signals add --run "R" --key router-miss --stage route --reason "<what was missing>"`.

@@ -1,0 +1,20 @@
+{
+  "loop": "repair-loop",
+  "frontDoor": true,
+  "about": "The steps of a whole repair run. The front door finds what is wrong, names the thing each issue is about, and runs each thing through its own fix loop's steps and its own plan: reproduced first, fixed, retested. It fixes nothing itself.",
+  "builds": [],
+  "ways": {
+    "ticket": "a ticket or a whole tracker project, with every comment and picture",
+    "words": "one issue in words, a failed run, an evaluation run, or a thing by name",
+    "list": "an app to audit, or a list of issues: a board, a CSV or a sheet"
+  },
+  "nodes": [
+    { "id": "start", "howto": "front-door/start.md", "does": "the run folder (goal fix), the start check for repair-loop and the copy of the solution: the part every piece's start shares", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["intake"] },
+    { "id": "intake", "howto": "front-door/intake.md", "does": "what is wrong: what the person saw, what they expected, where, and what fixed looks like, asked only until they are clear", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the pieces (one per thing to fix: an app, an automation or an AI agent, with its loop and its issues) and a run-or-skip call with a reason for each optional step no fact decides", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["drafts"] },
+    { "id": "drafts", "kind": "pieces", "pieces": "before-yes", "does": "each piece's own steps before its plan is saved: its start part, its issues reproduced or its list triaged, each cause found, and its fix tasks", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "front-door/approve.md", "does": "each piece saves and starts its own plan of fix tasks; one question that covers every piece, only when the person asked to see the plans, or the issues came from a list", "group": "shared", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["builds"] },
+    { "id": "builds", "kind": "pieces", "pieces": "after-yes", "does": "each piece's builders make its saved fixes, then its retest and its look for the same bug elsewhere, at most 6 builders at once, until each piece's finish is done", "group": "work", "phase": "after-yes", "runs": "background", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "front-door/finish.md", "does": "the finish gate, the closing summary and its links first, one line offering the cleanup of the test records (run only when the person asks), the ticket write-back on a yes, then the self-review", "group": "shared", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

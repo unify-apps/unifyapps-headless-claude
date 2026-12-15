@@ -23,6 +23,8 @@ Each row lists the cheapest source first. The main session may call read-only to
 | What breaks if I delete field F of object O? | `impact object <O> --change field-delete` | `cache grep F` to see each binding |
 | What does the spec or plan say? | `specs/`, `plans/` | `spec get`, `plan get`, `plan list` |
 | What was built? | `docs/` | `feature list`, `feature get` |
+| What another solution holds (a teammate's, or one to copy from) | | `find_solution`, then `get_solution_entities` and `get_solution_plan` (on `solution-builder`); its objects, automations and agents with `get_object_schema`, `get_workflow_definition`, `get_ai_agent_definition` |
+| How another solution's app is built | | `export_solution_app` (on `solution-builder`): the app's pages and data sources and its code, as a file to download. It adds one file on the tenant and changes nothing else |
 
 ## Apps and pages
 
@@ -34,7 +36,7 @@ Each row lists the cheapest source first. The main session may call read-only to
 | One block and its settings | `cache blocks --name <name>` | `get_blocks` (ids only) |
 | What does this button do? | `cache events --name <block>` | |
 | What can a binding read? | `cache keys`, `cache form` | `get_context_keys`, `list_form_fields` |
-| Where is this text or name used? | `cache grep <text>` | `search_app` |
+| Where is this text or name used? | `cache grep <text>`; `--automations` searches every automation's nodes instead of pages | `search_app` |
 | What the app depends on | `cache deps`, `impact app <id>` | `get_dependency_graph` |
 | The app theme | | `get_app_theme` |
 | Is it published, which version? | `cache app` | `list_interface_versions`, `get_interface_version` |

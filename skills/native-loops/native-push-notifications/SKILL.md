@@ -1,7 +1,7 @@
 ---
 user-invocable: false
 name: native-push-notifications
-description: Sets up push notifications on a MOBILE app through Firebase Cloud Messaging. It collects what the app is missing — the app name and bundle identifier, the notification icon and colour, the Firebase project number and the Firebase service-account key, and whether the app asks its users for notification permission — guiding the person to each one in the Firebase console, then uploads the key privately, creates the Firebase connection, has Firebase register the Android and iOS apps and make their config files, stores everything on the app and reads it back. Use when the person asks in chat to set up, turn on, connect or fix push notifications, Firebase, FCM, the notification icon or the notification colour on a mobile app.
+description: "Sets up push notifications on a MOBILE app through Firebase Cloud Messaging. It collects what the app is missing — the app name and bundle identifier, the notification icon and colour, the Firebase project number and the Firebase service-account key, and whether the app asks its users for notification permission — guiding the person to each one in the Firebase console, then uploads the key privately, creates the Firebase connection, has Firebase register the Android and iOS apps and make their config files, stores everything on the app and reads it back. It also explains notification channels: a custom sound for a push, added in the builder and picked by the automation that sends it. Use when the person asks in chat to set up, turn on, connect or fix push notifications, Firebase, FCM, the notification icon, the notification colour, a notification sound or a notification channel on a mobile app."
 ---
 
 # Push notifications on a mobile app
@@ -121,6 +121,37 @@ private key included, into the conversation.
      and a new store build. Offer the publish as `ua-change` § Releases says; a store build is
      started by the person in the builder's release screen.
 
+## Notification channels (custom sounds)
+
+When the person wants a push to play its own sound ("a buzzer for the alert", "an alarm tone for
+urgent pushes"), each sound is one notification channel. Push must be set up first (the steps
+above). Chat cannot add a channel yet: `update_app_settings` has no key for them. Give the person
+the builder steps and the rules:
+
+1. Settings > Advanced > Push Notifications, then the menu at the top > **Edit**.
+2. Under **Notification channels**, **Add channel**: upload the **Audio file** and type a
+   **Channel name**, the name Android shows in the app's notification settings.
+3. Go on to the last step and **Save**. Only that save keeps the channels.
+4. Publish, then make a new store build. Channels and their audio are built into the app, so
+   neither an over-the-air update nor the UnifyApps Preview app ever has them.
+
+The audio file (the builder refuses any other):
+
+- `.wav` only, under 30 seconds.
+- Its file name becomes the **Channel ID**: lowercase, every other character turned into `_`, and
+  `sound_` in front of one that starts with a digit or is a Java word such as `new` or `class`.
+  `Geo Ping Alert.wav` becomes `geo_ping_alert`. Two channels cannot share a Channel ID.
+- A phone keeps the audio a channel had when the app first created that channel. To change a
+  sound, upload the new audio under a new file name, which gives it a new Channel ID, and point
+  the automation at that ID.
+
+**Sending with a channel.** In the automation's Send Push Notifications step, set **Notification
+channel** to the Channel ID. Android 8 and later play that channel's audio; iOS plays the
+`<Channel ID>.wav` the app carries. An empty field, or an ID the installed app does not have,
+plays the default sound. When the tenant's Send Push Notifications step has no Notification
+channel input, the tenant cannot pick a sound yet: say so. That is a platform release, not
+something the app or the automation can set.
+
 ## Refusals
 
 | `code` | What to do |
@@ -146,4 +177,4 @@ private key included, into the conversation.
   `--prompt-permission off`.
 - **Changing a stored app name or bundle identifier.** Use the builder's Releases tab.
 - **Sending a notification.** That is an automation's job, through the Firebase connection this
-  setup creates.
+  setup creates. Its sound comes from the Notification channel it names (§ Notification channels).

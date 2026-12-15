@@ -3,6 +3,7 @@ import { specSections, markdownLines } from './spec-markdown.mjs';
 import { assessRequirements, placeholderIn } from './spec-requirements.mjs';
 import { pageDesignProblem, readDesignBlocks, readJobLines, readLookLines, readStateLines } from './page-jobs.mjs';
 import { graphContractProblem, graphPlanProblem } from './graph-contract.mjs';
+import { hostWords } from '../folder/host-words.mjs';
 
 export const ENTITY_TYPES = Object.freeze({
   SOLUTION: "e_solution",
@@ -158,6 +159,8 @@ export const AGENTS_BY_KIND = Object.freeze({
   // entity that is neither an automation nor an app.
   governance: "fde-agent",
   graph: "graph-agent",
+  // Data Pipelines are built by the data-agent on the data-pipeline server.
+  pipeline: "data-agent",
   manual: "user",
 });
 /** The agent that does a task. The kind decides it, except that a publish of
@@ -207,9 +210,11 @@ export function releaseCovered(task, covered = []) {
 // variable, a page function or a folder is routine page editing, not deleting
 // an entity, so those stay off this list. `apply_interface_version_diff`
 // deletes no entity but overwrites an app with parts of another version, which
-// cannot be undone either, so it is asked about the same way.
+// cannot be undone either, so it is asked about the same way, and so is
+// `restore_interface_version`, which overwrites every edit made since the
+// version it brings back.
 export const DELETE_TOOL_NAMES = Object.freeze([
-  "delete_object", "delete_pages", "apply_interface_version_diff",
+  "delete_object", "delete_pages", "apply_interface_version_diff", "restore_interface_version",
   "delete_data_sources", "delete_elements", "delete_test_cases",
   "delete_test_suites", "delete_test_plans",
   "delete_connection", "delete_solution", "delete_changeset",
@@ -219,6 +224,7 @@ export const DELETE_TOOL_NAMES = Object.freeze([
   "delete_api_group", "delete_api", "delete_policy", "delete_client", "delete_access_profile",
   "delete_env_variables",
   "delete_connector", "delete_connector_action", "delete_connector_trigger", "delete_connector_authentication",
+  "delete_data_pipeline",
   "delete_knowledge_sets",
   // Governance (Settings > Users, Teams and Roles). Listed before a tenant
   // serves the tools (the live-names check's § PENDING_TOOLS), on
@@ -279,6 +285,9 @@ export const TENANT_ONLY_READ_TOOLS = Object.freeze(Object.fromEntries(Object.en
     "get_test_plan_execution", "get_test_suite", "get_test_suite_execution", "list_test_users", "search_elements"],
   connection: ["get_connection_schema", "list_connections"],
   solution: ["find_entity_solutions", "search_solutions"],
+  // Every solution-builder tool but export_solution_app, which writes a new file on the tenant.
+  "solution-builder": ["find_solution", "get_ai_agent_definition", "get_object_records", "get_object_schema",
+    "get_solution", "get_solution_entities", "get_solution_plan", "get_workflow_definition"],
 }).map(([server, names]) => [server, Object.freeze(new Set(names))])));
 
 /** Whether a tenant-only bridge for `/mcp/<server>` may pass `name` on. */
@@ -304,6 +313,82 @@ export const DELETE_OPS = Object.freeze([
   { tool: "update_page_paths", op: "delete" },
 ]);
 
+// The connector operations that delete tenant data. An automation is not a tool
+// call: the agent writes TypeScript, `compile_and_save_workflow` compiles and
+// saves it, and `trigger_workflow_run` then runs its real connector actions. So
+// a delete written as an automation step reached the tenant without ever
+// passing the tool gate above, and the run was logged as a test run rather than
+// a delete. These are the names as the code types them, in
+// `op("<appName>", "<resourceName>", …)`.
+//
+// The list is mechanical, not a judgement call, so a reviewer can check it and
+// a new platform operation cannot be forgotten: every operation the live tool
+// list serves whose name, after its `<app>_by_unifyapps` prefix, starts with
+// `delete_` or `remove_`, minus the triggers, whose names start with `on_`
+// (`storage_by_unifyapps_on_delete_record` fires after someone else's delete;
+// it deletes nothing).
+export const DELETE_OPERATIONS = Object.freeze([
+  "auth_by_unifyapps_delete_application_user_session",
+  "auth_by_unifyapps_delete_identity_provider",
+  "auth_by_unifyapps_delete_user_session",
+  "calendar_by_unifyapps_delete_event",
+  "comments_by_unifyapps_delete_comment",
+  "decision_table_by_unifyapps_delete_row",
+  "excel_by_unifyapps_delete_sheet",
+  "files_by_unifyapps_delete_file",
+  "git_by_unifyapps_delete_file",
+  "git_by_unifyapps_delete_workspace",
+  "git_by_unifyapps_remove_worktree",
+  "mdm_by_unifyapps_delete_entity",
+  "mdm_by_unifyapps_delete_relationships",
+  "notification_by_unifyapps_delete_all",
+  "notification_by_unifyapps_delete_notification",
+  "on_prem_files_by_unifyapps_delete_file",
+  "routines_by_unifyapps_delete_routine",
+  "segments_by_unifyapps_delete_audience_segment",
+  "storage_by_unifyapps_delete_object",
+  "storage_by_unifyapps_delete_record_by_id",
+  "storage_by_unifyapps_delete_records",
+  "storage_by_unifyapps_remove_translation",
+  "unified_entity_by_unifyapps_delete_relationships",
+  "unit_testing_by_unifyapps_delete_dataset",
+  "unit_testing_by_unifyapps_delete_dataset_row",
+  "unit_testing_by_unifyapps_delete_dataset_row_by_query",
+  "unit_testing_by_unifyapps_delete_element",
+  "unit_testing_by_unifyapps_delete_test_case",
+  "unit_testing_by_unifyapps_delete_test_plan",
+  "unit_testing_by_unifyapps_delete_test_suite",
+  "url_shortener_by_unifyapps_remove_urls",
+  "utility_by_unifyapps_delete_unifyapps_file",
+]);
+
+// The tools that carry automation code, and the input the code arrives in. The
+// bridge fills `code` from a `codeFile` before the gate runs, so both spellings
+// of a save are checked. Like the guard hook, this is a text match over the
+// code, not a sandbox: it stops the plain way of writing a delete, which is the
+// only way the DSL offers (`op("storage_by_unifyapps",
+// "storage_by_unifyapps_delete_records", …)`).
+// The save has no dry run: `dryRun` is not one of its inputs, so a save that
+// sends one is a real save and is gated like any other.
+export const DELETE_CODE_TOOLS = Object.freeze([
+  Object.freeze({ tool: "compile_and_save_workflow", field: "code" }),
+]);
+
+// The tools that run an automation already saved, the input that names it, and
+// the tool that reads its code. A save is gated above, but an automation saved
+// before, by a person or by another session, runs its deletes with no save in
+// between. So before a run the bridge reads the stored code and gates the run
+// the same way. A run whose code cannot be read is refused, not sent unchecked.
+export const DELETE_RUN_TOOLS = Object.freeze([
+  Object.freeze({ tool: "trigger_workflow_run", id: "workflowId", read: "open_workflow", field: "code" }),
+]);
+
+// The tool that runs one connector operation directly, and the inputs naming
+// it. A delete operation through it is gated like the delete tool it stands in for.
+export const DELETE_OPERATION_TOOLS = Object.freeze([
+  Object.freeze({ tool: "run_connector_operation", field: "resourceName" }),
+]);
+
 // One value of one top-level input of a context-graph write tool whose other
 // values are routine: a staged MDM `DELETE` event removes golden records, and a
 // golden-record review `MERGE` or `REJECT` cannot be undone. `field` is the
@@ -313,20 +398,26 @@ export const DELETE_VALUES = Object.freeze([
   { tool: "review_context_graph_matched_record", field: "type", value: "MERGE", what: "Merge a staged record into a golden record (cannot be undone)" },
   { tool: "review_context_graph_matched_record", field: "type", value: "REJECT", what: "Reject a staged record (cannot be undone)" },
   { tool: "review_context_graph_rejected_records", field: "requestType", value: "REJECT", what: "Reject rejected records for good (cannot be undone)" },
+  { tool: "select_data_pipeline_objects", field: "forceUpdate", value: true, what: "Untick data pipeline source objects and delete their schema mappings" },
 ].map((entry) => Object.freeze(entry)));
 
 /**
- * The delete gate as the builder's rules state it, made from the two lists
+ * The delete gate as the builder's rules state it, made from the lists
  * above so the prose and the code never differ. Every call through these
- * tools and ops needs the person's yes first, with no exception for rows the
- * task's own steps created: `destructiveCall` in destructive.mjs gates every
- * one of them the same way, and the only call it ever lets through unasked is
- * `dryRun: true`, which deletes nothing.
+ * tools, ops and values, and every automation saved with a step that runs one
+ * of the delete operations, needs the person's yes first, with no exception for
+ * rows the task's own steps created: `destructiveCall` in destructive.mjs gates
+ * every one of them the same way, and the only call it ever lets through unasked
+ * is `dryRun: true`, which deletes nothing.
  */
 export function deleteGateText() {
   const ops = DELETE_OPS.map(({ tool, step, op }) => `\`${tool}\` with ${step ? `a \`${step}\` step holding ` : ""}op \`${op}\``);
   const values = DELETE_VALUES.map(({ tool, field, value }) => `\`${tool}\` with ${field} \`${value}\``);
-  return [...DELETE_TOOL_NAMES.map((name) => `\`${name}\``), ...ops, ...values].join(", ");
+  const shown = DELETE_OPERATIONS.filter((name) => name.startsWith("storage_by_unifyapps_")).map((name) => `\`${name}\``).join(", ");
+  const code = DELETE_CODE_TOOLS.map(({ tool }) => `\`${tool}\` with code that runs one of the ${DELETE_OPERATIONS.length} delete operations, among them ${shown}`);
+  const runs = DELETE_RUN_TOOLS.map(({ tool }) => `\`${tool}\` on an automation whose saved code runs one of them`);
+  const direct = DELETE_OPERATION_TOOLS.map(({ tool, field }) => `\`${tool}\` with a ${field} that is one of them`);
+  return [...DELETE_TOOL_NAMES.map((name) => `\`${name}\``), ...ops, ...values, ...code, ...runs, ...direct].join(", ");
 }
 
 /**
@@ -352,10 +443,22 @@ const detail = (details, ...keys) => keys.map((key) => String(details?.[key] ?? 
 
 export function errorMessage(code, details = {}) {
   if (code === "AUTH_EXPIRED") return `Signed out of ${detail(details, "host")[0]}. Sign in again to continue.`;
+  if (code === "SIGN_IN_READ_FAILED") {
+    const [host, store, reason] = detail(details, "host", "store", "reason");
+    const name = store || "the secret store";
+    const read = `Could not read the saved sign-in${host ? ` for ${host}` : ""}: ${name} ${reason || "did not answer"}.`;
+    return details?.timedOut === false
+      ? `${read} Unlock ${name} and send the same call again. If it still fails, sign in again with /ua:setup: the sign-in is then kept in a private file.`
+      : `${read} This is not a sign-out, so do not sign in again. The computer is probably busy: send the same call again in a minute. If it keeps failing, restart the computer.`;
+  }
   if (code === "PERMISSION_REQUIRED") {
     const [host, tool, email] = detail(details, "host", "tool", "email");
     const who = email || "the signed-in person";
-    return `${host} refused ${tool || "the call"}: you don't have access to this tool. UnifyApps Headless's tool calls there need the NEBULA_MCP_TOOLS permission ("Nebula" in Settings > Governance > Roles) on ${who}'s role (VIEW to read, and CREATE, EDIT and DELETE to build, or ALL). UnifyApps Headless cannot tell from this refusal alone whether the role truly lacks it or the tenant just failed to read the role's permissions just then. If the role does not have it, a tenant admin must add it. Either way, if ${who} already holds it, the call can be sent once more after a minute.`;
+    return `${host} refused ${tool || "the call"}: ${who}'s role does not have the NEBULA_MCP_TOOLS permission this tool needs ("Nebula" in Settings > Governance > Roles; VIEW to read, and CREATE, EDIT and DELETE to build, or ALL; it was called AGENT_LLM_TOOLS before October 2026). A tenant admin adds it to the role. If ${who} was just given it, send the call once more after a minute.`;
+  }
+  if (code === "MODULE_DISABLED") {
+    const host = detail(details, "host")[0];
+    return `${host} does not have the NEBULA_MCP_TOOLS module enabled, or this sign-in cannot read it, so it refuses every UnifyApps Headless tool. A tenant admin enables the module for the tenant. If it was just enabled, wait a minute, or sign out of ${host} and sign in again with /ua:setup.`;
   }
   if (code === "NOT_STARTED") return "Run /ua:setup first.";
   if (code === "NOT_FOUND") return `Not found on ${detail(details, "host")[0]}, or no access.`;
@@ -364,7 +467,7 @@ export function errorMessage(code, details = {}) {
     return `That ${detail(details, "what")[0] || "solution"} is on ${urlHost}, not ${tenant}. Pick the tenant again or paste a URL on ${tenant}.`;
   }
   if (code === "FOLDER_SOLUTION_MISMATCH") {
-    return "This folder is already associated with a solution. Please create a new folder somewhere else and start a Claude session in that. If you want to proceed, this will override everything about the previous folder.";
+    return `This folder is already associated with a solution. Please create a new folder somewhere else and ${hostWords().startSession}. If you want to proceed, this will override everything about the previous folder.`;
   }
   if (code === "NO_SOLUTION") return "No solution is open in this folder. Open or create one first.";
   if (code === "TENANT_BINDING_CONFLICT") {
@@ -413,7 +516,7 @@ export function workspaceHeaderValue(workspaceId) {
   if (!value || Number(value) === 0 || !/^\d+$/u.test(value)) return undefined;
   return value;
 }
-/** The workspace a request should carry, as headers to spread into a call. */
+/** The workspace a request should carry, as headers to spread into a call. Global is none. */
 export function workspaceHeaders(workspaceId) {
   const value = workspaceHeaderValue(workspaceId);
   return value ? { [WORKSPACE_HEADER]: value } : {};
@@ -606,7 +709,7 @@ function refuseAll(problems) {
 
 
 // A layout builds the page itself; only its bind connects the page to backend work.
-const BACKEND_KINDS = new Set(["object", "record", "automation", "automation-shell", "deploy", "ai-agent", "dataset", "metric", "experiment", "api", "env-variable", "connector"]);
+const BACKEND_KINDS = new Set(["object", "record", "automation", "automation-shell", "deploy", "ai-agent", "dataset", "metric", "experiment", "api", "env-variable", "connector", "pipeline"]);
 
 /** What each builder can call: the servers on its agent file's `tools:` line,
  * and any one tool that line names as `mcp__plugin_ua_<server>__<tool>`.
@@ -716,8 +819,20 @@ export const PAGE_DESIGN = Object.freeze({ NONE: 0, REVIEW_BEFORE_BIND: 1, BIND_
 // under REVIEW_BEFORE_BIND keeps that order: the review waits on the layout,
 // and every task that uses the layout waits on the review. A quality fix task
 // (audit: true) is never the bind a review judges: plan audit adds it after the
-// review, waiting on it, and no review judges the fix.
+// review, waiting on it, and no review judges the fix. A layout that says
+// `noReview` says why in a sentence, and only on a page with no job line: a
+// page with a job keeps its review, whoever plans it.
+const NO_REVIEW_MIN = 20;
 function checkPageReviews(tasks, byId, pageJobs, version) {
+  for (const layout of tasks.filter((task) => task.kind === "page-layout" && task.noReview !== undefined)) {
+    const page = layout.entity.name.trim();
+    if (String(layout.noReview ?? "").trim().length < NO_REVIEW_MIN) {
+      invalidPlan(`${layout.id} page-layout says noReview, so it says why in a sentence of at least ${NO_REVIEW_MIN} characters, or leaves noReview out.`);
+    }
+    if (pageJobs.has(norm(page))) {
+      invalidPlan(`${layout.id} page-layout says noReview, but ${page} has a job line, so it keeps its page-review: drop noReview and add the review.`);
+    }
+  }
   for (const review of tasks.filter((task) => task.kind === "page-review")) {
     if (review.entity.kind !== "page" || !pageJobs.has(norm(review.entity.name))) {
       invalidPlan(`${review.id} page-review needs a page with a job line; ${review.entity.name.trim()} has none.`);
@@ -1009,7 +1124,7 @@ export function parseSpecBody(body, { format = SPEC_FORMATS.SPEC, checkPageDesig
 // id never does, so the kind is the first part, the id the last, and the name
 // everything between.
 const TOUCH_KINDS = ["object", "automation", "code-app", "app", "page", "connection", "ai-agent", "knowledge-set", "dataset", "metric", "experiment",
-  "api_group", "api", "client", "access_profile", "policy", "env_variable", "connector", "graph",
+  "api_group", "api", "client", "access_profile", "policy", "env_variable", "connector", "graph", "pipeline",
   // Governance. A role carries what it grants, so a Touches line names the role, not each tab.
   "user", "team", "role"];
 const TOUCH_LINE = new RegExp(`^\\s*-\\s*(${TOUCH_KINDS.join("|")})\\s*·\\s*(.+)\\s*·\\s*(.*?)\\s*$`, "iu");
@@ -1107,7 +1222,9 @@ function wrappedTasks(value) {
 
 const CLI_TASK_FIELDS = ["job", "design", "appLook", "appState", "needsDesignReport", "layoutId", "reviewedTaskId", "reviewRounds", "closeOnFix", "closingResult", "earlierFindings", "earlierQualities", "reviewFindings",
   "status", "attempts", "agent", "agentName", "answer", "confirmedAt", "question", "error", "handBacks", "usageStops", "builderNotes",
-  "checkAfter", "waits", "moves", "startedAt", "endedAt", "result"];
+  "checkAfter", "waits", "moves", "startedAt", "endedAt", "result",
+  // A build run's wait on another piece's task: the run's own release reads it from the piece's tasks.json.
+  "after"];
 
 /** `access` is `toolAccess(...)`: when given, a task naming a tool its builder
  * cannot call is refused. `pageDesign` is the plan's mark (PAGE_DESIGN): a plan
@@ -1277,10 +1394,13 @@ export function validateTasks(tasks, specBody, { format = SPEC_FORMATS.SPEC, acc
   };
   for (const id of ids) visit(id);
   // Two tasks of one kind on one entity (build an agent, then evaluate it) are
-  // fine when one waits on the other; at the same time they would clash.
+  // fine when one waits on the other; at the same time they would clash. A
+  // settled task (done, or skipped and not sent again) never runs again, so a
+  // loop's fix or redeploy after it clashes with nothing.
   for (let i = 0; i < tasks.length; i++) for (let j = 0; j < i; j++) {
     const [later, earlier] = [tasks[i], tasks[j]];
     if (later.kind !== earlier.kind || !refsMatch(later.entity, earlier.entity)) continue;
+    if (settled.has(later.id) || settled.has(earlier.id)) continue;
     if (waitsOn(later, new Set([earlier.id]), byId) || waitsOn(earlier, new Set([later.id]), byId)) continue;
     invalidPlan(`Duplicate ${later.kind} task on ${later.entity.name}: ${later.id} and ${earlier.id} would run at once. ` +
       `Make ${later.id} depend on ${earlier.id}, or do both in one task.`);
