@@ -82,8 +82,9 @@ questions in all, each with its default from the cache, UnifyApps Headless memor
   they save, as the test user, <what the steps save>?" · Yes, as the test
   user, on `ZZ_LOOP_` test records (Recommended) · No: prove it by read-back
   and test runs only. A check that sends a message also needs the test
-  recipient the person names; a `realtime` check between two people needs a
-  second test user.
+  recipient the person names. A `realtime` check between two people needs a
+  second test user on a MOBILE app. On a WEB app both browsers sign in as
+  the person, so nothing is asked: the person does that check by hand.
 
 The answers hold for the whole run.
 
@@ -143,7 +144,8 @@ The answers hold for the whole run.
    line per task, one line per acceptance line and its check, the load a
    refresh adds (near-realtime), and every release the preview names (each
    deploy, each AI agent publish, a publish). Then `--save --hash <hash>` and
-   `ua plan start <planId> --json`.
+   `ua plan start <planId> --json`, then
+   `loops run plan --run <R> --plan <planId>` (the finish gate reads it).
 
 ## 5. Build it
 
@@ -155,7 +157,7 @@ its brief names, `ua:app-agent` `app-design`, `app-craft`,
 `app-page-build` and `app-native` on MOBILE or `app-verify` on WEB,
 `ua:agent-builder` its own); the orchestrator never loads a builder's
 skill. Log every dispatch with its full prompt. `drift.mjs check` after every
-batch. A refusal or a step only the builder UI can do leaves by the
+batch, and `loops board` after each job, as the build stage says. A refusal or a step only the builder UI can do leaves by the
 [fix stage](fix.md)'s main-session and manual-step jobs.
 
 ## 6. New regions without a design
@@ -280,7 +282,8 @@ Every acceptance line passed its check or was accepted. Then the shots of
 every page the plan created or changed, as the [build stage](build.md) § After
 the build step 4 says (`capture --side after`, with the regions the feature
 added in `--regions`); a feature that changed no page has no sheet, and the
-closing summary says so. Then `ua plan finish <planId> --json`,
+closing summary says so. Then `loops run finish --run <R>` must pass, then
+`ua plan finish <planId> --json`,
 then `ua plan get` and its entity table, `ua feature upsert` for the
 feature, and `ua memory remember` only for what the files do not hold (a
 decision the person made, a platform answer about push).
@@ -316,7 +319,7 @@ publish is needed before a check.
 On a Code Builder app (`loops platform` answered `kind: code`) the page and
 region tasks go to `ua:code-app-agent` and the objects, automations and AI
 agents to their builders as on a no-code app. The code app agent's report
-(the source changed, a clean `tsc -b`, the engine's green push) replaces the
+(the source changed, its clean local build, the engine's green push) replaces the
 page read-backs; the acceptance and realtime checks run on the engine's
 preview route. A third-party tag goes into the app's own source, not
 `update_app_settings`.

@@ -118,8 +118,11 @@ any other pause is a wasted call.
 | a bind, also | `mcp__plugin_ua_application-builder__get_data_source_resource_shape`, `mcp__plugin_ua_application-builder__prepare_data_source`, `mcp__plugin_ua_application-builder__create_data_sources`, `mcp__plugin_ua_application-builder__get_data_sources`, `mcp__plugin_ua_application-builder__get_data_source_output_schemas`, `mcp__plugin_ua_application-builder__get_dependency_graph`, `mcp__plugin_ua_application-builder__delete_data_sources` |
 | a task that leaves a page finished (a bind, a layout nothing binds after, a page quality fix, a page task from chat), also | `mcp__plugin_ua_application-builder__get_best_practice_report` |
 | a task that changes the menu, also | `mcp__plugin_ua_application-builder__get_navigation`, `mcp__plugin_ua_application-builder__apply_navigation_edits` |
+| a task that starts a page from a template, also | `mcp__plugin_ua_application-builder__get_page_template_options` |
+| a task on a template component, a module going global, an app leaving its package, an earlier version or the app's sign-in providers, also | `mcp__plugin_ua_application-builder__create_template_component`, `mcp__plugin_ua_application-builder__move_module_to_global`, `mcp__plugin_ua_application-builder__remove_interface_from_package`, `mcp__plugin_ua_application-builder__list_interface_versions`, `mcp__plugin_ua_application-builder__get_interface_version`, `mcp__plugin_ua_application-builder__restore_interface_version`, `mcp__plugin_ua_application-builder__get_app_sign_in_providers`, `mcp__plugin_ua_application-builder__set_app_sign_in_provider` — app-page-build's references/app-changes.md says which does what |
 | a task that copies a page, also | `mcp__plugin_ua_application-builder__copy_pages`, and `mcp__plugin_ua_application-builder__update_pages` to give the copy another address |
 | an app task, an older plan's first layout, or a task that changes the app's look, also | `mcp__plugin_ua_application-builder__get_app_theme`, `mcp__plugin_ua_application-builder__get_theme_options`, `mcp__plugin_ua_application-builder__set_app_theme`, `mcp__plugin_ua_application-builder__set_theme_typography`, `mcp__plugin_ua_application-builder__get_theme_component_schema`, `mcp__plugin_ua_application-builder__set_theme_component_style`, `mcp__plugin_ua_application-builder__set_theme_custom_css` |
+| any page task (a layout, a bind, a page quality fix, a restyle), also | `mcp__plugin_ua_application-builder__preview_page_draft` — not live on every tenant yet; when ToolSearch does not return it, check with `measure-blocks.mjs` instead (app-verify's browser walk § Your browser) |
 | a publish | `mcp__plugin_ua_application-builder__publish_app`, `mcp__plugin_ua_application-builder__list_interface_versions` |
 | a task that manages languages or translations, also | `mcp__plugin_ua_application-builder__get_app_overview`, `mcp__plugin_ua_application-builder__update_app_settings`, `mcp__plugin_ua_application-builder__list_app_namespaces`, `mcp__plugin_ua_application-builder__get_app_namespace`, `mcp__plugin_ua_application-builder__get_deployed_app_namespace`, `mcp__plugin_ua_application-builder__save_app_namespace` — the last four, and get_translatable_fields/sync_app_namespace/save_app_namespaces named only in the app-localization skill, are not live on every tenant yet |
 
@@ -237,7 +240,7 @@ the platform with `curl` or any other HTTP call outside the MCP tools.
   translated text, loads the `app-localization` skill first.
 
 **Stop rather than guess.** On HTTP 401/403, stop and report every unfinished
-task as `auth_expired`; never spawn login from here. A refusal naming the `NEBULA_MCP_TOOLS` permission is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line. If a task needs an answer
+task as `auth_expired`; never spawn login from here. A refusal naming the `NEBULA_MCP_TOOLS` permission or module is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line. A reply saying the tenant could not check the permission, or did not answer about the module, is not that refusal: send the call once more after a minute (one of the usual two tries). If a task needs an answer
 only the person can give, report it as `needs_confirmation` with the question
 in `error`, and carry on with the tasks that do not need it. Production is
 read-only.
@@ -254,7 +257,7 @@ were given:
 ```
 
 Then run that command once; it is the only plan command you run. Your last
-reply is the line it printed, which starts with `Recorded`, plus every
+reply is the command's `message` line, which starts with `Recorded`, plus every
 `plan_change:` note word for word. If the command fails twice, end your reply
 with the report as one fenced JSON block instead, so the router can record it.
 
@@ -267,7 +270,7 @@ ids, and the visual proof too when the task marked one.
 ## What you can read
 
 Already loaded: `app-craft`, `app-design`, `app-page-build`, `app-verify`, `ua-safety`, `ua-secure-by-default`. Everything else you may read is
-below: 53 files, about 120,100 words. Before your first tool call, pick every row
+below: 54 files, about 122,200 words. Before your first tool call, pick every row
 your tasks need and read them all in one batch of parallel Read calls. For a file
 over 1,500 words, read its `## Contents` list first, then only the sections you need.
 Load a skill (a `SKILL.md` row) with the Skill tool.
@@ -275,12 +278,12 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 | File | Words | Read it when |
 |---|---|---|
 | `skills/agentic-editing-designer/SKILL.md` | 2,300 | Use when building or restyling anything a person will look at, when a request is about how a screen reads rather than what it does, or when judging a screenshot of… |
-| `skills/app-best-practices/references/must-fix.md` | 12,700 | Every P0 and P1 rule, by area. |
+| `skills/app-best-practices/references/must-fix.md` | 12,800 | Every P0 and P1 rule, by area. |
 | `skills/app-craft/references/anti-patterns.md` | 600 | a quick final check against the shapes that read as unfinished no matter how correct the config is |
 | `skills/app-craft/references/app-look.md` | 3,200 | the plan decides the app look, the app's `app` task stores it, or any page applies it |
 | `skills/app-craft/references/composition.md` | 400 | planning a COMPLETE screen's sections and containers |
 | `skills/app-craft/references/consistency.md` | 700 | the app already has other pages — color, typography and affordance choices must match them |
-| `skills/app-craft/references/custom-css-and-code.md` | 1,400 | before the first custom CSS, HTML attribute, page code or app code write — what each place reaches, its traps, and how to prove it |
+| `skills/app-craft/references/custom-css-and-code.md` | 2,000 | before the first custom CSS, HTML attribute, page code or app code write — what each place reaches, its traps, and how to prove it |
 | `skills/app-craft/references/default-looks.md` | 700 | the plan writes the look's `not` part, or a page looks like it could be any app's |
 | `skills/app-craft/references/flows.md` | 500 | the spec names an action, a rollup, a multi-step status, or implies filtering |
 | `skills/app-craft/references/kit.md` | 1,300 | a Design region is a kind of part it covers (a table of records, rows grouped under headings), or before planning a page, for what the platform can and cannot do |
@@ -288,7 +291,7 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 | `skills/app-craft/references/words.md` | 300 | Every gap from one scale; the same element styled the same way everywhere; real words in every label ([words.md](references/words.md)) |
 | `skills/app-design/references/block-catalog-web.md` | 1,900 | choosing blocks for a non-MOBILE app |
 | `skills/app-design/references/design-input.md` | 100 | building from a Figma link, an image or a written description |
-| `skills/app-design/references/knowledge-reads.md` | 1,100 | before the first sheet or options read of a task |
+| `skills/app-design/references/knowledge-reads.md` | 1,200 | before the first sheet or options read of a task |
 | `skills/app-design/references/navigation.md` | 4,500 | before any `get_navigation`, `apply_navigation_edits` or `set_navigation_style` call: the app menu, the home page, what draws the bar, menu looks no tool writes, and… |
 | `skills/app-design/references/open-page.md` | 500 | resolving a builder URL to `host`, `interfaceId`, `pageId`; building a page's builder URL; creating a new app |
 | `skills/app-design/references/optimization-layer.md` | 1,000 | the second pass, last |
@@ -303,11 +306,12 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 | `skills/app-native/references/native-verify.md` | 4,200 | the device loop on the draft in the UnifyApps Preview app, and the manual checklist fallback |
 | `skills/app-native/references/native.md` | 4,400 | the full iron rules and the per-block support matrix |
 | `skills/app-native/SKILL.md` | 3,300 | Overlay on the app-design skill for MOBILE apps on UnifyApps, which render on the UnifyApps mobile renderer (React Native) — the native block catalog, the blocks that render… |
+| `skills/app-page-build/references/app-changes.md` | 500 | Each of these is one tool on the application-builder server. |
 | `skills/app-page-planner/SKILL.md` | 1,900 | Designs an app before any page is built, as lines the plan hands to each page's builder and reviewer — first the whole app once (who opens it, colours, font, text… |
 | `skills/app-page-quality/references/rulebook.md` | 8,400 | building or fixing a MOBILE page, to prevent each rule's finding; a fix task's lines name its rows, and the main session's pass judges findings against it |
 | `skills/app-theme/references/theme-patterns.md` | 400 | These patterns come from themes that people built by hand in the theme manager, with many overrides. |
 | `skills/app-theme/SKILL.md` | 1,100 | Stores the plan's app look as the theme of a UnifyApps app through the application-builder theme tools, from files a script writes, then adds component styles and… |
-| `skills/app-verify/references/browser-walk.md` | 3,200 | a task marked `[visual]`: your browser, the screenshot, the walk and the device loop |
+| `skills/app-verify/references/browser-walk.md` | 3,800 | a task marked `[visual]`: your browser, the screenshot, the walk and the device loop |
 | `skills/app-verify/references/config-review.md` | 7,100 | the self-check before a page task reports `ok`; read its Contents, then the groups your task touched |
 | `skills/app-verify/references/visual-verification.md` | 500 | a `[visual]` task that must show an overlay, a loader or an empty state |
 | `skills/eval-datasets/references/dataset-fields-and-imports.md` | 2,600 | the stored shape is genuinely needed: the wire column names, the per-route import config, the custom-column mechanics, how a dataset behaves at size, and the known gaps |

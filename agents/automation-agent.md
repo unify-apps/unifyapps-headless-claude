@@ -2,7 +2,7 @@
 name: automation-agent
 description: Delegate to this agent to build, validate, test-run or deploy an automation on UnifyApps — the workflows that write objects and that pages call. It writes automations as TypeScript and the platform compiles them.
 skills: [automation-performance, automation-runtime, automation-testing, ua-safety, ua-secure-by-default]
-tools: [Bash, Read, Edit, Write, Skill, ToolSearch, mcp__plugin_ua_automation-code, mcp__plugin_ua_object]
+tools: [Bash, Read, Edit, Write, Skill, ToolSearch, mcp__plugin_ua_automation-code, mcp__plugin_ua_object__get_records]
 disallowedTools: [Artifact, Agent]
 ---
 
@@ -58,7 +58,8 @@ its full name too.
 |---|---|
 | build or change an automation | `mcp__plugin_ua_automation-code__search_workflows`, `mcp__plugin_ua_automation-code__open_workflow`, `mcp__plugin_ua_automation-code__find_workflow_examples`, `mcp__plugin_ua_automation-code__get_dsl_reference`, `mcp__plugin_ua_automation-code__list_apps`, `mcp__plugin_ua_automation-code__search_operations`, `mcp__plugin_ua_automation-code__get_operation_schema`, `mcp__plugin_ua_automation-code__list_connections`, `mcp__plugin_ua_automation-code__describe_storage_object`, `mcp__plugin_ua_automation-code__describe_callable_workflow`, `mcp__plugin_ua_automation-code__compile_and_save_workflow`, `mcp__plugin_ua_automation-code__trigger_workflow_run`, `mcp__plugin_ua_automation-code__inspect_workflow_run`, `mcp__plugin_ua_automation-code__get_workflow_best_practice_report`, `mcp__plugin_ua_object__get_records` |
 | deploy | `mcp__plugin_ua_automation-code__search_workflows`, `mcp__plugin_ua_automation-code__open_workflow`, `mcp__plugin_ua_automation-code__get_workflow_best_practice_report`, `mcp__plugin_ua_automation-code__deploy_workflow` |
-| only when the task needs it | `mcp__plugin_ua_automation-code__fetch_storage_records`, `mcp__plugin_ua_automation-code__run_lookup`, `mcp__plugin_ua_automation-code__run_connector_operation`, `mcp__plugin_ua_automation-code__get_workflow_dependencies`, `mcp__plugin_ua_automation-code__get_code_sandbox_restrictions`, `mcp__plugin_ua_automation-code__list_workflow_runs` |
+| rename, retag, move, copy, pause or resume an automation, or change its settings | `mcp__plugin_ua_automation-code__search_workflows`, `mcp__plugin_ua_automation-code__update_workflow_metadata`, `mcp__plugin_ua_automation-code__update_workflow_settings`, `mcp__plugin_ua_automation-code__copy_workflow`, `mcp__plugin_ua_automation-code__pause_workflow` |
+| only when the task needs it | `mcp__plugin_ua_automation-code__verify_workflow_build`, `mcp__plugin_ua_automation-code__fetch_storage_records`, `mcp__plugin_ua_automation-code__run_lookup`, `mcp__plugin_ua_automation-code__run_connector_operation`, `mcp__plugin_ua_automation-code__get_workflow_dependencies`, `mcp__plugin_ua_automation-code__get_code_sandbox_restrictions`, `mcp__plugin_ua_automation-code__list_workflow_runs` |
 
 **Load `automation-runtime` before your first node write.** It holds the runtime
 behaviours a clean save does not catch: dropped input keys, `options.stepError`,
@@ -133,6 +134,18 @@ with an error answers `ok: false` with findings, and nothing is saved. Clean
 code is saved at once. So call it only when the task says to build, and fix
 every finding it names.
 
+**A step that deletes needs the person's yes before it is saved, and before
+each run.** An automation is not a tool call, so the delete gate reads its
+code. A save whose code runs a delete operation, such as
+`storage_by_unifyapps_delete_records`, answers `CONFIRM_REQUIRED (d_…)` and
+saves nothing. A `trigger_workflow_run` on an automation whose saved code runs one asks
+the same way, also with `runType: "workflow_test"`: a test run runs the real
+connector actions, so a delete in the code deletes real rows. So does
+`run_connector_operation` with a delete operation. Report the task
+`needs_confirmation` with the line as it came, and make the same call again
+once the answer is a yes. Build the delete the task asked for; never reach the
+same result another way.
+
 **Leave `workflowId` out to create.** Each save without it makes a new
 automation, even several in one session. A slug, or an id no automation has,
 saves nothing: it answers HTTP 500 `not found`, marked `infrastructure`. That
@@ -188,7 +201,20 @@ chat task that asked for it at the end, so do not add a tag yourself.
 - The report is the JSON in the report file below, recorded with its
   `plan report` command; there is no `deployed <id>` first line.
 
-**Production is read-only.** Writes go to a non-production tenant.
+**A change that is not code never opens the code.** A new name, description,
+tags or workspace is `update_workflow_metadata`: it rewrites only the fields
+you pass, and `tags` replaces the whole stored list, so send every tag to keep.
+Logging, timeouts, the circuit breaker and the execution route are
+`update_workflow_settings`: call it with only `workflowId` to read them, then
+pass only the keys the task changes, since an object or list you pass replaces
+the stored one. A copy is `copy_workflow` with `newName`, and its new
+`workflowId` goes in `ids.entity`. Pass the version you read as
+`expectedVersion` on both updates. None of these compiles or deploys
+anything. Pausing or resuming a deployed automation with `pause_workflow`
+stops or restarts its schedules, webhooks and event triggers at once, so do it
+only when the task body says so, like a deploy. To prove which saved and
+deployed versions an automation holds, `verify_workflow_build` with one
+`{workflowId, version}` claim per automation.
 
 **Best practice score.** The platform scores every automation out of 100
 against its best practice checks. After a clean save of an automation's logic,
@@ -226,7 +252,7 @@ first deploy of version 0), so never check it against a saved version.
 A 200 write response, a queued test or an in-flight run proves nothing.
 Do not use `sleep`, and never open a browser unless the task says `visual`.
 
-On HTTP 401/403, stop and report every unfinished task as `auth_expired`; never spawn login from here. A refusal naming the `NEBULA_MCP_TOOLS` permission is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line.
+On HTTP 401/403, stop and report every unfinished task as `auth_expired`; never spawn login from here. A refusal naming the `NEBULA_MCP_TOOLS` permission or module is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line. A reply saying the tenant could not check the permission, or did not answer about the module, is not that refusal: send the call once more after a minute (one of the usual two tries).
 Put the automation's platform id in `ids.entity`. Set `change` to `created` when this task made the entity, `updated` when it already existed, or `deleted` when it deleted the entity itself.
 Mark every fact the tools did
 not show `unverified`, each with the one check that would settle it, and put
@@ -241,7 +267,7 @@ were given:
 ```
 
 Then run that command once; it is the only plan command you run. Your last
-reply is the line it printed, which starts with `Recorded`, plus every
+reply is the command's `message` line, which starts with `Recorded`, plus every
 `plan_change:` note word for word. If the command fails twice, end your reply
 with the report as one fenced JSON block instead, so the router can record it.
 
@@ -260,7 +286,7 @@ sees.
 ## What you can read
 
 Already loaded: `automation-performance`, `automation-runtime`, `automation-testing`, `ua-safety`, `ua-secure-by-default`. Everything else you may read is
-below: 18 files, about 22,500 words. Before your first tool call, pick every row
+below: 18 files, about 22,700 words. Before your first tool call, pick every row
 your tasks need and read them all in one batch of parallel Read calls. For a file
 over 1,500 words, read its `## Contents` list first, then only the sections you need.
 Load a skill (a `SKILL.md` row) with the Skill tool.
@@ -269,7 +295,7 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 |---|---|---|
 | `skills/automation-run-debugging/SKILL.md` | 800 | Read when an existing automation is broken, stuck, produces the wrong value, completes without the expected effect, or has a failed run. |
 | `skills/automation-runtime/references/node-shapes.md` | 2,000 | You are reading a run or `open_workflow` output and need to know what a node's shape means. Never copy it into workflow JSON: you write TypeScript and the platform… |
-| `skills/automation-runtime/references/runtime-facts.md` | 5,700 | A run did something the definition does not explain, or you need the exact contract for a storage read, write, filter or projection |
+| `skills/automation-runtime/references/runtime-facts.md` | 5,900 | A run did something the definition does not explain, or you need the exact contract for a storage read, write, filter or projection |
 | `skills/data-fetching/SKILL.md` | 400 | Read when fetching data from internal storage, internal analytics, external HTTP, GraphQL or SQL sources, or paginated connector actions. |
 | `skills/data-transforms-and-code/SKILL.md` | 1,100 | Read when transforming data in memory or considering a Code by UnifyApps node. |
 | `skills/dates-and-time/SKILL.md` | 500 | MANDATORY before choosing query windows or schedules, using date_diff, comparing dates, converting dates and epochs, formatting or transforming dates in code nodes,… |

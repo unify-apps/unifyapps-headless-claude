@@ -155,7 +155,8 @@ every one of them and decide what the fix means for it.
    live that a deploy or publish reaches is named to the person before the
    release, as `ua-change` § Releases says.
 3. **The same pattern elsewhere.** `cache grep` for the same binding, text
-   or setting across the app. Siblings in scope go into the same change; the
+   or setting across the app, and `cache grep --automations` for the same
+   expression or setting in every automation's nodes. Siblings in scope go into the same change; the
    rest are named in the closing block.
 4. **The fix**, through `ua-change` § Build it directly, with the owner the
    layer names. The brief carries the cause line, the steps file's path, the

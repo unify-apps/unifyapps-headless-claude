@@ -1,0 +1,353 @@
+{
+  "loop": "native-build-loop",
+  "about": "The steps of one mobile app piece of a build run: the pages and app settings of one MOBILE app, built as drafts and proven on a simulator in the Preview app, which runs the saved draft. The app-agent builders write block config. The front door (build-loop) does the routing, the requirement, the scope, each piece's approve (and one yes, when the person asks to see the plans) and the closing summary; the objects, automations and AI agents a feature needs are their own pieces in their own loops, in this piece's dependsOn, finished before its own plan is saved. Each step the loop does has its how-to in nodes/<step>.md (howto) and writes its proof to R/<piece>/proofs/<step>.json. The PRD update and the ticket write-back are the front door's finish.",
+  "builtBy": ["build"],
+  "builds": [
+    "app",
+    "page"
+  ],
+  "ways": {
+    "design": "Figma frames, a prototype or screenshots: design intake, then each page matched to its design spec on a simulator",
+    "description": "a page or feature in words: page plan and acceptance lines, each line proven by an acceptance or realtime check on a simulator"
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "does": "the run folder, health and resume, as the front door's start did them",
+      "howto": "nodes/start.md",
+      "group": "shared",
+      "own": "reads the app's platform with loops platform (MOBILE; a WEB app goes back to the scope as an app-build-loop piece), and with checks on the simulator pool this piece's checks use (loops health --platform mobile, the signed-in simulator, the pool size)",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "scope"
+      ]
+    },
+    {
+      "id": "scope",
+      "does": "what this piece changes, its way in and its run-or-skip calls, as the front door wrote them",
+      "group": "shared",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "impact",
+        "design-intake",
+        "draft"
+      ]
+    },
+    {
+      "id": "impact",
+      "does": "the pages to retest: loops impact for every touched page, module and card, the drift snapshot of each existing page touched, and a stop naming the owner when another session holds a page",
+      "howto": "nodes/impact.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "run": "checks" },
+      "next": [
+        "page-plan"
+      ]
+    },
+    {
+      "id": "design-intake",
+      "does": "one design spec per page and state in the design store, scaled to the phone (Figma through design-capture agents, a prototype measured, screenshots), and the rows approve shows",
+      "howto": "nodes/design-intake.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "background",
+      "required": {
+        "design": true
+      },
+      "ways": [
+        "design"
+      ],
+      "next": [
+        "page-plan",
+        "draft"
+      ]
+    },
+    {
+      "id": "page-plan",
+      "does": "app-page-planner's job and design lines for each new page or reshaped region: from the design spec on the design way, from the words and the page rows of the recipe the front door matched on the description way",
+      "howto": "nodes/page-plan.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "run": "checks" },
+      "runWhen": "Run when the piece builds a page or adds or reshapes a region of one, always for a new page; skip for a change inside a region (a button, a field, a label, a binding).",
+      "next": [
+        "loading-plan",
+        "acceptance-lines"
+      ]
+    },
+    {
+      "id": "loading-plan",
+      "does": "native-loading-states' plan for every page built or reshaped that reads a source: a loading line per data region with its skeleton and box, for the page's one task",
+      "howto": "nodes/loading-plan.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "run": "checks" },
+      "runWhen": "Run when a page or region this piece builds or reshapes reads a data source and has no skeleton yet; skip when none does.",
+      "next": [
+        "tasks"
+      ]
+    },
+    {
+      "id": "acceptance-lines",
+      "check": true,
+      "does": "one acceptance line per thing the person will see or rely on (the PRD's A<n>.<m> lines word for word when the app has a PRD), each naming its check, acceptance or realtime, what the checks would save on ZZ_LOOP_ test records as the test user, and the second test user a check between two people needs",
+      "howto": "nodes/acceptance-lines.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": {
+        "design": false,
+        "description": true
+      },
+      "next": [
+        "tasks"
+      ]
+    },
+    {
+      "id": "tasks",
+      "does": "this piece's tasks for its own plan: one page-layout per page that lays it out and binds its data and loading states, its page-review when checks are on, a manual task for a step only a person can do; linted by task-lint --platform MOBILE",
+      "howto": "nodes/tasks.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "run": "checks" },
+      "next": [
+        "approve"
+      ]
+    },
+    {
+      "id": "draft",
+      "does": "with checks off, this piece's short tasks and spec drafted at once from the brief and the scope, in place of impact, page-plan, loading-plan and tasks: an app task that creates a new app and every new page empty, then one page task per page with what it shows, its Data lines from the objects piece's draft and its Check line, and no page review",
+      "howto": "nodes/draft.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "skip": "checks" },
+      "next": [
+        "approve"
+      ]
+    },
+    {
+      "id": "approve",
+      "does": "the front door's approve: this piece's own plan saved and started, asked for a yes first only when the person asked to see the plans",
+      "group": "shared",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "build"
+      ]
+    },
+    {
+      "id": "build",
+      "does": "this piece's own plan sends its tasks to app-agent builders in parallel, with a drift check after each batch; done when every task's read-back shows its result, the loading states' CONTENT Loader gate beside each data region included",
+      "howto": "nodes/build.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": true,
+      "next": [
+        "refresh"
+      ]
+    },
+    {
+      "id": "refresh",
+      "check": true,
+      "does": "re-reads the app into the cache and exports each built page for the test runners, so impact and the checks name the new pages",
+      "howto": "nodes/refresh.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": [
+        "visual",
+        "touch-feedback",
+        "loading",
+        "data",
+        "acceptance",
+        "realtime",
+        "quality"
+      ]
+    },
+    {
+      "id": "visual",
+      "check": true,
+      "does": "native-visual-check of every page and state built from a design, on a pool simulator in the Preview app, each pass's gaps turned into one page-layout fix task by fix-brief",
+      "howto": "nodes/visual.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": {
+        "design": true
+      },
+      "ways": [
+        "design"
+      ],
+      "next": [
+        "quality"
+      ]
+    },
+    {
+      "id": "touch-feedback",
+      "check": true,
+      "does": "the touch feedback check of every page built or reshaped: every tappable pressed and held on a simulator, each pair of shots changed or not",
+      "howto": "nodes/touch-feedback.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": {
+        "design": true,
+        "description": false
+      },
+      "next": [
+        "quality"
+      ]
+    },
+    {
+      "id": "loading",
+      "check": true,
+      "does": "the loading check of every page built or reshaped that reads a source: the page opened fresh on a simulator and recorded, no blank band and no content that moves when the data arrives",
+      "howto": "nodes/loading.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "next": [
+        "quality"
+      ]
+    },
+    {
+      "id": "data",
+      "check": true,
+      "does": "each new or changed data source proven: its read-back with no identity parameter, the data-layer check of each callable that writes nothing, and its data shown on the simulator on the draft; a forbidden source is a not proven line with its read-back",
+      "howto": "nodes/data.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "next": [
+        "quality"
+      ]
+    },
+    {
+      "id": "acceptance",
+      "check": true,
+      "does": "one steps file per acceptance line once the builders reported their ids, each run on a simulator by a test runner as the test user once every automation it reaches is deployed and every AI agent published (their pieces finished before this piece's plan), with the run and record reads a test runner cannot do",
+      "howto": "nodes/acceptance.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": {
+        "design": false,
+        "description": true
+      },
+      "next": [
+        "quality"
+      ]
+    },
+    {
+      "id": "realtime",
+      "check": true,
+      "does": "each realtime line run on two simulators, the change shown on the watcher within its time with nothing touching it",
+      "howto": "nodes/realtime.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "next": [
+        "quality"
+      ]
+    },
+    {
+      "id": "quality",
+      "check": true,
+      "does": "the quality of every page built, once every other check of the piece has passed or was accepted: the page quality rulebook's page-audit and each page's page-review result, a new review after any later change to the page; blocking findings left become one quality issue per page, fixed inside this step, advisories go to the advisory review",
+      "howto": "nodes/quality.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": {
+        "design": true,
+        "description": false
+      },
+      "next": [
+        "shots"
+      ]
+    },
+    {
+      "id": "shots",
+      "check": true,
+      "does": "once every check passed or was accepted, one capture per page built or changed on a simulator, top to bottom, the design beside it when built from one; one sheet per page and an overview",
+      "howto": "nodes/shots.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": {
+        "design": true,
+        "description": false
+      },
+      "next": [
+        "finish"
+      ]
+    },
+    {
+      "id": "fix",
+      "does": "a fix round a check step runs for its own issues, through this piece's own plan (plan revise --impact absorbed): one page-layout task per page and pass for visual gaps, one task per page for touch feedback, loading or quality findings, one task per entity at fault for a failed line (the layer found by the cheapest read first)",
+      "howto": "nodes/fix.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "onFail": true,
+      "next": [
+        "refresh"
+      ]
+    },
+    {
+      "id": "escalate",
+      "does": "an issue a check step cannot close (its rounds used, owned outside this piece, a platform limit, or a cause elsewhere): the person accepts what is left (a Not proven line), asks for one more round, or stops",
+      "howto": "nodes/escalate.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": false,
+      "onFail": true,
+      "next": [
+        "fix",
+        "finish"
+      ]
+    },
+    {
+      "id": "finish",
+      "does": "this piece's part of the closing summary; the front door finishes the run and its plans",
+      "howto": "nodes/finish.md",
+      "group": "shared",
+      "own": "writes this piece's lines for the closing summary in its summary.md (passes per page, acceptance lines passed, loading results, the sheets, Published: no, what is not proven, what the PRD lacks), its feature doc for a new page or feature, and releases every simulator it reserved",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": []
+    }
+  ],
+  "back": [
+    { "from": "visual", "to": "fix", "limit": 2, "per": "page" },
+    { "from": "touch-feedback", "to": "fix", "limit": 2, "per": "page" },
+    { "from": "loading", "to": "fix", "limit": 2, "per": "page" },
+    { "from": "data", "to": "fix", "limit": 2, "per": "issue" },
+    { "from": "acceptance", "to": "fix", "limit": 2, "per": "line" },
+    { "from": "realtime", "to": "fix", "limit": 2, "per": "line" },
+    { "from": "quality", "to": "fix", "limit": 2, "per": "page" }
+  ]
+}

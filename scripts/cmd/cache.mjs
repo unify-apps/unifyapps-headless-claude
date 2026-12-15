@@ -29,10 +29,10 @@ import {
 import { readInterfaceManifest } from '../folder/interface-cache.mjs';
 import {
   MCP_ONLY, calledAutomationId,
-  agentView, appNavigation, appOverview, contextKeys, dataSourceView, dependencyGraph, eventView, findBlocks, formView, formatStale, grepPages, objectView,
+  agentView, appNavigation, appOverview, contextKeys, dataSourceView, dependencyGraph, eventView, findBlocks, formView, formatStale, grepAutomations, grepPages, objectView,
   pageDiff, pageKey, pageOutline, pagePaths, pageSummary, workflowContract, workflowDependencies, workflowView,
   renderAgent, renderAppOverview, renderBlocks, renderContextKeys, renderContract, renderDataSources, renderDependencies, renderDiff, renderEvents,
-  renderForms, renderGrep, renderLimits, renderNavigation, renderObject, renderOutline, renderPageKey, renderPagePaths, renderPageSummary, renderWorkflow,
+  renderAutomationGrep, renderForms, renderGrep, renderLimits, renderNavigation, renderObject, renderOutline, renderPageKey, renderPagePaths, renderPageSummary, renderWorkflow,
   renderWorkflowDependencies,
 } from '../lib/cache-views.mjs';
 
@@ -55,8 +55,7 @@ const positiveInteger = (value, label, fallback) => {
   return count;
 };
 
-export const cachedApps = home => listCachedEntities(home)
-  .filter(snapshot => snapshot.entityType === 'e_interface')
+export const cachedApps = home => listCachedEntities(home, { entityType: 'e_interface' })
   .map(snapshot => ({ id: snapshot.id, name: snapshot.entity?.properties?.name ?? null }));
 
 /** An app by id or by the name the platform shows. The error names every cached app, so no one guesses twice. */
@@ -91,6 +90,22 @@ export function resolvePage(home, appId, token) {
   const list = candidates.map(page => `${page.name ?? '(unnamed)'} /${page.slug ?? '?'} [${page.id}]`).join(', ');
   if (unique.length > 1) throw new UaError('USAGE', `More than one page of ${appId} matches ${token}: ${unique.map(page => page.id).join(', ')}.`);
   throw new UaError('USAGE', `No page of ${appId} matches ${token}. Cached pages: ${list}.`);
+}
+
+/** The one cached app that holds a page, so a page id, slug or name needs no --app-id: 12 agent calls stopped on that flag alone. */
+export function appOfPage(home, token) {
+  // A page id is in an app's manifest, which is cheap to read. Only a slug or a
+  // name needs every page file read: about 4 s more in a folder of 19 apps.
+  const byId = cachedApps(home).filter(app => pageMembers(home, app.id).some(member => member.id === token));
+  if (byId.length === 1) return byId[0].id;
+  const holds = (app) => {
+    try { resolvePage(home, app.id, token); return true; }
+    catch (error) { return /^More than one page of /u.test(error.message); }
+  };
+  const holders = cachedApps(home).filter(holds);
+  if (holders.length === 1) return holders[0].id;
+  if (holders.length > 1) throw new UaError('USAGE', `More than one cached app holds a page ${token}: ${holders.map(app => app.id).join(', ')}. Add --app-id <app>.`);
+  throw new UaError('USAGE', `No cached app holds a page ${token}. Add --app-id <app> for a page the cache has not read yet, or run solution refresh.`);
 }
 
 // The hint names the cache command itself: entity context has no --refresh, and
@@ -145,6 +160,18 @@ function scanTargets(home, appId) {
     }
   }
   return { pages, stale, apps: apps.length };
+}
+
+/** Every cached automation, for a scan across all of them. A stale one (written since it was cached) is named, never quietly scanned. */
+function scanAutomations(home) {
+  const automations = [];
+  const stale = [];
+  for (const snapshot of listCachedEntities(home).filter(item => item.entityType === 'WORKFLOW_DEFINITION')) {
+    const context = readCachedEntityContext(home, 'WORKFLOW_DEFINITION', snapshot.id);
+    if (context.status === 'hit') automations.push(context.entity);
+    else stale.push({ id: snapshot.id, status: context.status });
+  }
+  return { automations, stale };
 }
 
 /**
@@ -205,6 +232,14 @@ export async function run(command, args = [], flags = {}, ctx) {
       throw new UaError('USAGE', `${JSON.stringify(first)} looks like a flag, not a pattern: cache grep takes no short flags, and already matches case-insensitively. Run cache grep ${args[1] ? JSON.stringify(args[1]) : '"<pattern>"'}.`);
     }
     const pattern = validPattern(first, 'The pattern');
+    if (flags.automations) {
+      if (flags['app-id'] || flags.field || flags.refresh) throw new UaError('USAGE', 'cache grep --automations searches every cached automation: it takes no --app-id, --field or --refresh. Refresh one automation with cache wf <id> --refresh.');
+      const scanned = scanAutomations(ctx.home);
+      const view = grepAutomations(scanned.automations, { pattern, limit: positiveInteger(flags.limit, 'limit', 50) });
+      const counts = { automations: scanned.automations.length, stale: scanned.stale };
+      return { data: { ...view, scanned: counts }, text: renderAutomationGrep(view, { scanned: counts }),
+        message: `${view.matched} matches for ${pattern} in ${scanned.automations.length} cached automations.` };
+    }
     if (flags.refresh && !flags['app-id']) throw new UaError('USAGE', 'cache grep --refresh needs --app-id: a refresh re-reads one app, never every app at once.');
     const appId = flags['app-id'] ? resolveApp(ctx.home, flags['app-id']) : null;
     if (flags.refresh) await refresh(ctx, { kind: 'app', id: appId });
@@ -270,7 +305,9 @@ export async function run(command, args = [], flags = {}, ctx) {
 
   if (!PAGE_COMMANDS.has(command)) throw new UaError('USAGE', `Unknown cache command: ${command}.`);
 
-  const appId = await resolvedAppId(ctx, required(flags['app-id'], 'Owning app id or name (--app-id)'), flags);
+  // Without --app-id the page names its app; `cache ds` with no page lists a whole app, so it still needs one.
+  const appToken = flags['app-id'] ?? (args[0] ? appOfPage(ctx.home, args[0]) : null);
+  const appId = await resolvedAppId(ctx, required(appToken, 'Owning app id or name (--app-id)'), flags);
 
   // `cache ds` with no page lists every cached page's sources, so "which data
   // source calls X" does not need the page first. The global page holds the

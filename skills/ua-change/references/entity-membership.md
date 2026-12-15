@@ -13,6 +13,7 @@ Used by the [ua-change skill](../SKILL.md), the plan skill and setup. One folder
 - **Connected** means the entity uses, or is used by, an entity of this solution, or this change wires it to one. `.nebula/solution-chart.md`, `impact` and `solution find`'s `suggested` list show it.
 - Only a **target** (what the change writes) needs a solution. A **reference** that is only read is never linked.
 - A failed or partial search never means "not in any solution". Say the real error.
+- An AI agent is found only through this solution's own links: `solution locate` says `in-this-solution` when the solution links it, and `lookup-failed` otherwise, because the solutions of a tenant cannot be searched for an agent. When the work belongs here, `entity read ai-agent <id>` adds it.
 
 ## Commands
 

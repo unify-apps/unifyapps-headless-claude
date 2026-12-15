@@ -117,7 +117,13 @@ is not on the person's machine.
 ## Values come from menus, not from memory
 
 - Icons from `get_icon_options` — search the object drawn, not the action
-  ("trash", never "delete").
+  ("trash", never "delete"). An icon the registry lacks comes from the app's
+  Custom Icons library: `get_custom_icon_options {interfaceId}` lists the app's
+  and its theme's uploaded icons, and `upload_custom_icons {appId, files:
+  [{filePath}]}` adds an `.svg` (or a `.zip` of them) from the working folder.
+  Each answers the `url` that goes in the icon key (`content.icon`, a menu
+  item's `icon`, a button's icon) as given. Upload to a theme (`themeId`) only
+  when the task says so: every app on that theme then lists the icon.
 - Style keys and values from `get_style_options`; colours from
   `get_color_tokens`; positions from `get_slot_options`.
 - Events from `get_interaction_options {host, interfaceId, pageId, targets:

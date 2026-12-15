@@ -13,24 +13,25 @@ import { fakeEntityApi } from './service-fake.mjs';
 import { createService } from './service.mjs';
 import { callTenantTool } from './tenant-mcp.mjs';
 
-/** The tool's own JSON answer, from the tenant's `solution` route. A failed call throws: AUTH_EXPIRED,
- * PERMISSION_REQUIRED or PLATFORM_UNREACHABLE. `sessionId` and `solutionId` name the call, as the
+/** The tool's own JSON answer, from the tenant's `solution` route, or `route` when given (`/mcp/solution-builder`). A failed call throws: AUTH_EXPIRED,
+ * PERMISSION_REQUIRED, MODULE_DISABLED or PLATFORM_UNREACHABLE. `sessionId` and `solutionId` name the call, as the
  * bridge does, when the caller has them. */
-export async function callSolutionTool(host, name, args, { sessionId, solutionId, home, request } = {}) {
+export async function callSolutionTool(host, name, args, { route = '/mcp/solution', answerRefusals = false, sessionId, solutionId, home, request } = {}) {
   const fake = process.env.UA_FAKE === '1';
-  return callTenantTool({ host, name, args, sessionId, solutionId, home,
+  return callTenantTool({ host, route, name, args, answerRefusals, sessionId, solutionId, home,
     request: request ?? (fake ? fakeSolutionTools(normalizeTenant(host)) : fetch) });
 }
 
-// UA_FAKE only: answers the three tools from the fake platform's store file, so a
-// test never sends a request out of the process. `search_solutions` reads the
-// store's e_solution records; `find_entity_solutions` returns the answer seeded
+// UA_FAKE only: answers the four tools from the fake platform's store file, so a
+// test never sends a request out of the process. `search_solutions` and
+// `find_solution` read the store's e_solution records; `find_entity_solutions` returns the answer seeded
 // in the store under `entityFinds["<kind>:<id>"]` or `entityFinds["name:<name>"]`;
 // its `suggested` rows carry `via` rows { kind, id, name, link }, as the tenant's do.
 // `get_solution` makes the same five reads the real tool makes, with the real
 // service's `get` and paged `search` on the fake entity API, so its failure knobs
 // (a dead login, a network failure) apply to it too. `UA_FAKE_SOLUTION_TOOLS=missing`
-// answers every tool as an older llm-tools would, "Tool <name> not found".
+// answers every tool as an older llm-tools would, "Tool <name> not found";
+// `missing:<tool>,<tool>` answers only those so.
 function fakeSolutionTools(host) {
   const home = process.env.UA_HOME ?? path.join(os.homedir(), '.unifyapps-solutions');
   const file = path.join(home, 'session', 'fake', `${host}.json`);
@@ -41,7 +42,8 @@ function fakeSolutionTools(host) {
     { headers: { 'content-type': 'application/json' } });
   return async (_url, init = {}) => {
     const { id, params: { name, arguments: args = {} } } = JSON.parse(init.body);
-    if (process.env.UA_FAKE_SOLUTION_TOOLS === 'missing') return toolNotFound(id, `Tool ${name} not found`);
+    const missing = process.env.UA_FAKE_SOLUTION_TOOLS ?? '';
+    if (missing === 'missing' || (missing.startsWith('missing:') && missing.slice(8).split(',').includes(name))) return toolNotFound(id, `Tool ${name} not found`);
     if (name === 'get_solution') {
       const fakeService = createService({ host, api: fakeEntityApi(host, { home }) });
       try {
@@ -65,6 +67,17 @@ function fakeSolutionTools(host) {
         .map((record) => ({ id: record.id, name: record.properties?.name ?? null, exact: norm(record.properties?.name) === wanted }));
       rows.sort((a, b) => Number(b.exact) - Number(a.exact));
       return answer(id, { result: 'ok', matches: rows.slice(0, 10) });
+    }
+    if (name === 'find_solution') {
+      // The real tool's row shape; a fake record names its builder in `ownerName`, matched on the whole name.
+      const wantedName = args.name === undefined ? null : norm(args.name), wantedOwner = args.owner === undefined ? null : norm(args.owner);
+      const solutions = Object.values(store().records ?? {}).filter((record) => record?.entityType === 'e_solution'
+        && (wantedName === null || norm(record.properties?.name).includes(wantedName))
+        && (wantedOwner === null || norm(record.ownerName) === wantedOwner))
+        .map((record) => ({ id: record.id, name: record.properties?.name ?? null, status: record.properties?.status ?? null,
+          ownerName: record.ownerName ?? null, modifiedAt: record.modifiedAt ?? null }));
+      if (wantedName !== null) solutions.sort((a, b) => Number(norm(b.name) === wantedName) - Number(norm(a.name) === wantedName));
+      return answer(id, { ok: true, result: 'ok', total: solutions.length, needsConfirmation: solutions.length > 1, solutions: solutions.slice(0, args.limit ?? 20) });
     }
     if (name === 'find_entity_solutions') {
       const key = args.name !== undefined ? `name:${args.name}` : `${args.kind}:${args.id}`;

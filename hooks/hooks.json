@@ -55,6 +55,18 @@
         "matcher": "AskUserQuestion"
       },
       {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks.mjs\"",
+            "bash": "r=\"${CLAUDE_PLUGIN_ROOT}\"; [ -n \"$r\" ] || r=$CLAUDE_PLUGIN_ROOT; [ -n \"$r\" ] || exit 0; h=$UA_HOME; [ -n \"$h\" ] || h=$HOME/.unifyapps-solutions; n=$h/runtime/node/bin/node; [ -x \"$n\" ] || n=$(command -v node) || exit 0; \"$n\" \"$r/scripts/hooks.mjs\"; exit 0",
+            "powershell": "$r = \"${CLAUDE_PLUGIN_ROOT}\"; if (-not $r) { $r = $env:CLAUDE_PLUGIN_ROOT }; if (-not $r) { exit 0 }; $h = $env:UA_HOME; if (-not $h) { $h = Join-Path $HOME '.unifyapps-solutions' }; $n = \"$h/runtime/node/node.exe\"; if (-not (Test-Path $n)) { $n = \"$h/runtime/node/bin/node\" }; if (-not (Test-Path $n)) { $n = (Get-Command node -ErrorAction SilentlyContinue).Source }; if (-not $n) { exit 0 }; $input | & $n \"$r/scripts/hooks.mjs\"; exit 0",
+            "timeout": 10
+          }
+        ],
+        "matcher": "mcp__plugin_ua_object__apply_object_batch|mcp__plugin_ua_automation-code__compile_and_save_workflow|mcp__plugin_ua_automation-code__deploy_workflow|mcp__plugin_ua_application-builder__create_app|mcp__plugin_ua_application-builder__create_pages|mcp__plugin_ua_application-builder__apply_page_edits|mcp__plugin_ua_application-builder__update_pages"
+      },
+      {
         "matcher": "mcp__argent__.*",
         "hooks": [
           {
@@ -97,6 +109,17 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/loop-kit/engine/stop-hook.mjs\"",
+            "bash": "r=\"${CLAUDE_PLUGIN_ROOT}\"; [ -n \"$r\" ] || r=$CLAUDE_PLUGIN_ROOT; [ -n \"$r\" ] || exit 0; h=$UA_HOME; [ -n \"$h\" ] || h=$HOME/.unifyapps-solutions; n=$h/runtime/node/bin/node; [ -x \"$n\" ] || n=$(command -v node) || exit 0; \"$n\" \"$r/loop-kit/engine/stop-hook.mjs\"; exit 0",
+            "powershell": "$r = \"${CLAUDE_PLUGIN_ROOT}\"; if (-not $r) { $r = $env:CLAUDE_PLUGIN_ROOT }; if (-not $r) { exit 0 }; $h = $env:UA_HOME; if (-not $h) { $h = Join-Path $HOME '.unifyapps-solutions' }; $n = \"$h/runtime/node/node.exe\"; if (-not (Test-Path $n)) { $n = \"$h/runtime/node/bin/node\" }; if (-not (Test-Path $n)) { $n = (Get-Command node -ErrorAction SilentlyContinue).Source }; if (-not $n) { exit 0 }; $input | & $n \"$r/loop-kit/engine/stop-hook.mjs\"; exit 0",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionEnd": [
@@ -114,6 +137,19 @@
           {
             "type": "command",
             "command": "node -e \"const p=require('path'),[r,s,...a]=process.argv.slice(1);if(r){const f=require('fs').realpathSync(p.join(r,s));process.argv=[process.argv[0],f,...a];import(require('url').pathToFileURL(f).href)}\" \"${CLAUDE_PLUGIN_ROOT}\" skills/native-loops/native-device-pool/scripts/plugin-hook.mjs session-end",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hooks.mjs\"",
+            "bash": "r=\"${CLAUDE_PLUGIN_ROOT}\"; [ -n \"$r\" ] || r=$CLAUDE_PLUGIN_ROOT; [ -n \"$r\" ] || exit 0; h=$UA_HOME; [ -n \"$h\" ] || h=$HOME/.unifyapps-solutions; n=$h/runtime/node/bin/node; [ -x \"$n\" ] || n=$(command -v node) || exit 0; \"$n\" \"$r/scripts/hooks.mjs\"; exit 0",
+            "powershell": "$r = \"${CLAUDE_PLUGIN_ROOT}\"; if (-not $r) { $r = $env:CLAUDE_PLUGIN_ROOT }; if (-not $r) { exit 0 }; $h = $env:UA_HOME; if (-not $h) { $h = Join-Path $HOME '.unifyapps-solutions' }; $n = \"$h/runtime/node/node.exe\"; if (-not (Test-Path $n)) { $n = \"$h/runtime/node/bin/node\" }; if (-not (Test-Path $n)) { $n = (Get-Command node -ErrorAction SilentlyContinue).Source }; if (-not $n) { exit 0 }; $input | & $n \"$r/scripts/hooks.mjs\"; exit 0",
             "timeout": 10
           }
         ]

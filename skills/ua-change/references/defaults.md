@@ -18,7 +18,8 @@ Values to use when the request gives none. Tell the person each one you used, an
 - Results: `saved · duplicate · invalid · error` for saves, `decided · already_decided · forbidden · error` for decisions, unless the request names others.
 
 ## Apps
-- A new app is a code app: a React web app whose source Code Builder keeps in git, built by `code-app-agent` with `code-app` tasks. Build a no-code app (an `app` task, then page layouts and binds by `app-agent`) only when the person asks for one, in words like no-code, config, blocks or application builder, or asks for a mobile app, which is always no-code.
+- A new app is a code app: a React web app whose source Code Builder keeps in git, built by `code-app-agent` with `code-app` tasks. Build a no-code app (an `app` task, then page layouts and binds by `app-agent`) only when the person asks for one, in words like no-code, config, blocks or application builder, or asks for a mobile app without asking for code.
+- A mobile app is no-code unless the person asks for a mobile code app, in words like code, Expo or React Native. Then it is a code app made with `type: mobile`: an Expo and React Native phone app for iPhone and Android, built by `code-app-agent` with `code-app` tasks. It has no `code-publish` task: UnifyApps Headless does not release a mobile code app to the app stores, so the person releases it in UnifyApps.
 - A page or feature added to an existing app follows that app's kind: `cache app` says `mode code` for a code app.
 
 ## Pages

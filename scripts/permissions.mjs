@@ -20,6 +20,7 @@ import { fileURLToPath } from 'node:url';
 import { ASK_RULES, allowRules, mergeRules, missingRules, retiredRules } from './lib/permission-rules.mjs';
 import { pluginId } from './release/plugin-id.mjs';
 import { nodeInvocation } from './lib/node-launch.mjs';
+import { clientHost, UNIFYAPPS_HOST } from './lib/client-host.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -66,7 +67,12 @@ function stamp(date = new Date()) {
   return `${date.getFullYear()}${p(date.getMonth() + 1)}${p(date.getDate())}-${p(date.getHours())}${p(date.getMinutes())}${p(date.getSeconds())}`;
 }
 
-export function apply({ env = process.env } = {}) {
+// These rules are for Claude Code's auto mode. The UnifyApps app asks for approvals
+// itself, so there is nothing to check there and nothing of Claude's to write.
+export const NOT_CLAUDE = 'Claude Code\'s permission rules do not apply in the UnifyApps app: its own Manual and Auto modes decide what asks first.';
+
+export function apply({ env = process.env, host = clientHost(env) } = {}) {
+  if (host === UNIFYAPPS_HOST) throw Object.assign(new Error(NOT_CLAUDE), { exitCode: 2 });
   const configDir = claudeConfigDir(env);
   const file = path.join(configDir, 'settings.json');
   const before = readSettings(file);
@@ -85,7 +91,8 @@ export function apply({ env = process.env } = {}) {
   return { file, added, removed, backup };
 }
 
-export function check({ env = process.env } = {}) {
+export function check({ env = process.env, host = clientHost(env) } = {}) {
+  if (host === UNIFYAPPS_HOST) return { ok: true, host, reason: NOT_CLAUDE, missing: { allow: [], ask: [], retired: [] } };
   const configDir = claudeConfigDir(env);
   const file = path.join(configDir, 'settings.json');
   const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
@@ -101,6 +108,7 @@ if (entry === fs.realpathSync(fileURLToPath(import.meta.url))) {
     if (command === 'check') {
       const result = check();
       if (json) console.log(JSON.stringify(result));
+      else if (result.reason) console.log(result.reason);
       else if (result.ok) console.log(`Auto-mode permission rules: OK (${result.settingsFile})`);
       else console.log(`Auto-mode permission rules: ${result.missing.allow.length + result.missing.ask.length} missing${result.missing.retired.length ? `, ${result.missing.retired.length} too broad` : ''} in ${result.settingsFile}.\nRun this in your own terminal, once:\n\n  ${result.command}`);
     } else if (command === 'apply') {
@@ -118,6 +126,6 @@ if (entry === fs.realpathSync(fileURLToPath(import.meta.url))) {
     }
   } catch (error) {
     console.error(error.message);
-    process.exitCode = 1;
+    process.exitCode = error.exitCode ?? 1;
   }
 }

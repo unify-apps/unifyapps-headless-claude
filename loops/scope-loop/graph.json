@@ -1,0 +1,20 @@
+{
+  "loop": "scope-loop",
+  "frontDoor": true,
+  "about": "The steps of a whole scope run. The front door finds what the ask is about and gives it to that thing's own scope loop as the run's one piece: a web app, a mobile app, one feature of an app that exists, an AI agent, or a set of automations. The piece writes the PRD, the plan and the tickets, and makes only the empty app or agent a new one starts as. The front door plans nothing itself.",
+  "builds": [],
+  "ways": {
+    "ticket": "a ticket, with its comments and pictures",
+    "design": "a Figma link or screenshots of the app to plan",
+    "words": "an idea, call notes, a draft PRD, or an app, agent or automation by name"
+  },
+  "nodes": [
+    { "id": "start", "howto": "front-door/start.md", "does": "the run folder, the start check and the copy of the solution: the part every piece's start shares", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["intake"] },
+    { "id": "intake", "howto": "front-door/intake.md", "does": "the requirement: what the person has, the thing it is about, and what they want at the end, asked only until they are clear", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "howto": "nodes/scope.md", "does": "the one piece: the scope loop the router names for the thing the ask is about, its target and its way in, or the run handed on when no scope loop takes it", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["drafts"] },
+    { "id": "drafts", "kind": "pieces", "pieces": "before-yes", "does": "the piece's own steps before its plan approval: its sources, run settings, the PRD in rounds, the plan of the whole thing and its tickets drafted", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "front-door/approve.md", "does": "the piece's plan approval: one question naming its tickets (and the empty app or agent a new one starts as), then the PRD version approved", "group": "shared", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["builds"] },
+    { "id": "builds", "kind": "pieces", "pieces": "after-yes", "does": "the piece's own steps after the yes: the empty app or agent made through its one-task plan, the tickets written out for the person to file, and its lines for the closing summary", "group": "work", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "front-door/finish.md", "does": "the finish gate, the closing summary with the PRD version and the tickets in build order, each with the command that starts it, then the self-review", "group": "shared", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

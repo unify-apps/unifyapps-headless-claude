@@ -1,0 +1,17 @@
+{
+  "loop": "ai-agent-run-test-loop",
+  "about": "The steps of one AI agent piece of a test-loop run: the agent's evaluation experiment run once after the person's yes to its spend, waited on to its end, and reported with the scorecard, every case's scores and the judge's reasons, the cost and latency and the history of earlier runs; the cases under threshold go to the AI agent fix loop with --fix, else are named as the next command. The front door (test-loop) does the routing, the requirement, the scope and the closing summary. It writes no case, metric or agent. Each step the loop does has its how-to in nodes/<step>.md and writes its proof to R/<piece>/proofs/<step>.json.",
+  "builds": ["ai-agent"],
+  "makesNew": false,
+  "ways": {
+    "experiment": "the agent's evaluation experiment, from its evaluation.json or named in the ask"
+  },
+  "nodes": [
+    { "id": "start", "howto": "nodes/start.md", "does": "the agent and its tests folder, as the front door's start opened the run", "group": "shared", "own": "names the agent and its tests folder, tests/<agent slug>/", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the agent this piece runs and its way in, as the front door wrote them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "nodes/approve.md", "does": "no plan saved: a run writes no case, metric or agent; its spend is asked on its own", "group": "shared", "own": "writes a skipped proof, since a test run saves no plan, after the one question when the person asked to see the plans first", "skip": "a test run piece saves no plan: it runs what Evaluation holds and writes no case, metric or agent", "autoSkip": true, "phase": "after-yes", "runs": "foreground", "required": true, "next": ["spend"] },
+    { "id": "spend", "howto": "nodes/spend.md", "does": "the one experiment to run, from evaluation.json or the agent's experiments, picked by the person only when several match, its readiness check passed and its live test-case count read with confirmSpend false together, and one question whether to spend a run on it", "group": "work", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["run"] },
+    { "id": "run", "howto": "nodes/run.md", "does": "the experiment run started with confirmSpend true and polled in the foreground to its end, a stalled execution named as stalled; then every case's scores and the judge's reasons, the scorecard, cost and latency, read together, saved whole and written as report.md with the last ten runs, and a dated copy in Downloads; then the cases under threshold given to the AI agent fix loop when the ask said --fix, else named as the next command", "group": "work", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "nodes/finish.md", "does": "this piece's part of the closing summary; the front door finishes the run", "group": "shared", "own": "writes this piece's lines: the scorecard counts, the stalled executions, the report's path and what happens to the cases under threshold", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

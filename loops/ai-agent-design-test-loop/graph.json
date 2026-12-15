@@ -1,0 +1,18 @@
+{
+  "loop": "ai-agent-design-test-loop",
+  "about": "The steps of one AI agent piece of a test-loop discover run: the agent's test cases, each a conversation (the user's turns, the tool the agent should call, the expected answer or refusal) citing the requirement and acceptance ids it proves, written from its PRD and reviewed by the person in one HTML page until every case is approved or rejected. The front door (test-loop) does the routing, the requirement, the scope and the closing summary. It writes nothing to Evaluation and never changes the agent. Each step the loop does has its how-to in nodes/<step>.md and writes its proof to R/<piece>/proofs/<step>.json.",
+  "builds": ["ai-agent"],
+  "makesNew": false,
+  "ways": {
+    "prd": "the agent's PRD, narrowed or added to by journeys, a ticket or a document the ask names"
+  },
+  "nodes": [
+    { "id": "start", "howto": "nodes/start.md", "does": "the agent and its tests folder, as the front door's start opened the run", "group": "shared", "own": "names the agent and its tests folder, tests/<agent slug>/design/", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the agent this piece tests and its way in, as the front door wrote them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["settings"] },
+    { "id": "settings", "howto": "nodes/settings.md", "does": "the PRD, the existing cases, the agent as it is from the cache (tools, knowledge sets, guardrails) and the agent's datasets by name, read together (no PRD stops the run), then one question of at most four: the scope (the whole PRD or named journeys) and whether to add to cases.json or start again", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["author"] },
+    { "id": "author", "howto": "nodes/author.md", "does": "one helper per group of journeys writes the conversations from the whole PRD, merged into cases.json with every existing id kept, and checked until the check says ok", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["review"] },
+    { "id": "review", "howto": "nodes/review.md", "does": "the review page opened in the person's browser, its downloaded decisions applied, and the cases changed and reviewed again until every case is approved or rejected", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "nodes/approve.md", "does": "no plan saved: designing cases writes only the agent's tests folder", "group": "shared", "own": "writes a skipped proof, since designing cases saves no plan, after the one question when the person asked to see the plans first", "skip": "a design piece changes nothing on the tenant, so it saves no plan", "autoSkip": true, "phase": "after-yes", "runs": "foreground", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "nodes/finish.md", "does": "the approved cases written as the list the automate loop reads, and this piece's part of the closing summary", "group": "shared", "own": "renders cases.md from the approved cases and writes this piece's lines with the counts and the next command", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

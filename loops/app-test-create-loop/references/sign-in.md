@@ -63,14 +63,19 @@ in as below.
 
 When the `app-testing` tools list `mint_test_user_session`:
 
-1. Call `mint_test_user_session` with the user's `testUserId`. Write the
-   storage state it answers, whole, to that user's `signInFile`, then
-   load it in the user's keeper and run _Only test users_.
+1. Call `mint_test_user_session` with the user's `testUserId` and the URL
+   of the pool that user is in: the app's platform screen URL and its
+   `interfaceId` for an app's user, or a platform screen URL with no app
+   open (`https://<tenant>/interfaces/__UA__PLATFORM__/tests`) for the
+   platform's. Write the storage state it answers, whole, to that user's
+   `signInFile`, then load it in the user's keeper and run _Only test
+   users_.
 2. The helper loads it into its browser with `state-load`, as it does
    today; nothing in the helper changes.
 3. On a 401, or a user-context read that names another user, the watch
-   calls `refresh_test_user_session` for that user and writes the new
-   state to the same file. Helpers never call either tool.
+   mints that user's session again — `mint_test_user_session` where the
+   tenant serves it, else a `state-save` from the keeper — and writes the
+   new state to the same file. Helpers never call either tool.
 
 No password is typed on this path, and no window opens.
 
@@ -149,7 +154,8 @@ watch_). For each user:
 - **Refresh:** a good session is saved to the `signInFile` again
   (`state-save`) so every helper that loads it next gets the fresh one,
   and recorded in `sessionsRefreshed`. On the platform path,
-  `refresh_test_user_session` takes its place.
+  `mint_test_user_session` mints that user's session again over the same
+  `signInFile` and takes its place.
 - **Expired:** a helper's session that answers 401 while the keeper's is
   still good is refreshed once, from the keeper. The current case of that
   user goes to `waiting` and is re-dispatched from its checkpoint once the

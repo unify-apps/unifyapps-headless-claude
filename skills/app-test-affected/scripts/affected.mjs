@@ -16,6 +16,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { columnsOf, errorTextOf, failingStepOf, runHost } from '../../app-test-author/scripts/loop.mjs';
 import { buildGraph, effectOf, normalizeRoutePath, pathMatches, routeForPath, withDescendants } from './source-graph.mjs';
 
@@ -437,7 +438,7 @@ export function report({ affected, executions, pr, on, live, run, appUrl, notes 
     lines.push('', '## Not run', '', ...affected.cases.cannotRun.map((testCase) => `- ${testCase.name}: ${testCase.why}`));
   }
   lines.push('', `${affected.cases.notSelected} case(s) visit no page this change reaches and were not run.`);
-  if (executions && failed.length && run) lines.push('', '## Next', '', `- Sort the reds by cause: \`/ua:app-test-triage-loop ${run}${appUrl ? ` for ${appUrl}` : ''}\`.`);
+  if (executions && failed.length && run) lines.push('', '## Next', '', `- Sort the reds by cause: ask "triage run ${run}${appUrl ? ` for ${appUrl}` : ''}".`);
   return {
     markdown: `${lines.join('\n')}\n`,
     summary: { selected: ran.length, total: affected.cases.total, counted: results.length, passed: count('passed'), failed: failed.length, newReds: newReds.length, unsettled: pending.length, ranElsewhere: elsewhere.length, unconfirmed, elsewhereHosts },
@@ -514,9 +515,10 @@ function main(argv) {
 
 const invokedDirectly = (() => {
   try {
-    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url).pathname);
-  } catch {
-    return false;
+    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch (error) {
+    if (error?.code) return false;
+    throw error;
   }
 })();
 

@@ -23,7 +23,7 @@ function validatedEntityId(id) {
   return value;
 }
 
-/** A tenant workspace id, or null for Global (which is stored as nothing at all). */
+/** A tenant workspace id (the platform's, not a local folder), or null for Global, which is stored as nothing at all. */
 function validatedWorkspaceId(workspaceId) {
   const value = String(workspaceId ?? '').trim();
   if (!value || Number(value) === 0) return null;
@@ -301,16 +301,16 @@ export function registerSession({ sessionId, cwd, tenant, solutionId, solutionNa
     if (resolved.sessionHome) fs.mkdirSync(resolved.sessionHome, { recursive: true, mode: 0o700 });
     assertHome(resolved.home);
     if (!STORAGES.includes(storage)) throw new Error('Invalid solution storage.');
-    // The tenant workspace this solution works in. Only `solution open` knows it;
-    // every other caller (`solution mcp-setup`) rewrites the same row and must
-    // keep the one already there, or the bridge would quietly fall back to Global
-    // and build the next thing in the wrong place. Absent means Global, which is
-    // what every folder set up before workspaces were asked for holds.
+    // The tenant workspace this solution works in. Only `solution open` knows it,
+    // and passes it, '0' for Global. Another caller (`solution mcp-setup`) passes
+    // none and keeps the one already on the row, or the bridge would quietly fall
+    // back to Global and build the next thing in the wrong place. Absent means
+    // Global, which is what every folder set up before workspaces holds.
     const previous = current.sessions[id];
-    const keptWorkspace = previous?.tenant === host && previous.solutionId === entityId ? previous.workspaceId : undefined;
-    const workspace = validatedWorkspaceId(workspaceId) ?? validatedWorkspaceId(keptWorkspace);
-    const workspaceLabel = validatedWorkspaceId(workspaceId)
-      ? String(workspaceName ?? '').trim() : String(previous?.workspaceName ?? '').trim();
+    const kept = previous?.tenant === host && previous.solutionId === entityId;
+    const told = workspaceId !== undefined;
+    const workspace = told ? validatedWorkspaceId(workspaceId) : kept ? validatedWorkspaceId(previous.workspaceId) : null;
+    const workspaceLabel = String((told ? workspaceName : previous?.workspaceName) ?? '').trim();
     const stored = {
       path: resolved.home, cwd: canonicalCwd(cwd), tenant: host,
       solutionId: entityId, solutionName: name, lastUsedAt: new Date().toISOString(), storage,

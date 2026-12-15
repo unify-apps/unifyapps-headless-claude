@@ -18,7 +18,7 @@ The UnifyApps Headless plugin code in this repository: `scripts/`, `hooks/`, `ag
 
 ## Where the builder guard runs
 
-Builder agents read tenant content, and an instruction planted there could try to steer one. In Claude Code, a `PreToolUse` hook (`scripts/tool-guard.mjs`) limits every builder, even with permission prompts off:
+Builder agents read tenant content, and an instruction planted there could try to steer one. A `PreToolUse` hook (`scripts/tool-guard.mjs`) limits every builder, even with permission prompts off:
 
 - it writes only inside the working folder or the system temp folder, never to files that run code or steer Claude later,
 - it cannot read or search the person's saved sign-in, SSH or cloud keys, or a test user's sign-in,

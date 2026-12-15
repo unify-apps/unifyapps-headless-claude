@@ -50,15 +50,16 @@ const shellPrompt = (check) => [
 ].join('\n')
 
 const figmaPrompt = [
-  'Load the Figma MCP tool mcp__claude_ai_Figma__whoami through ToolSearch ("select:mcp__claude_ai_Figma__whoami")',
-  'and call it once. Return this structured output:',
+  'Load the Figma MCP whoami tool through ToolSearch ("select:mcp__claude_ai_Figma__whoami,mcp__figma__whoami")',
+  'and call the one that loads, once. Return this structured output:',
   '  tool: "figma-mcp"',
   '  present: true when it names a signed-in account; false when the tool is not available or answers with an',
   '           authentication error',
   '  ok: the same as present',
   '  version: null',
   '  detail: the seat type it returned and whether it is signed in (no tokens, no email), or the error in one line',
-  '  fixCommand: "connect Figma in the Claude desktop app\'s connector settings" when present is false, else null',
+  '  fixCommand: when neither tool loads, "add Figma\'s MCP server under the name figma: claude mcp add --transport http --scope user figma https://mcp.figma.com/mcp, then start a new Claude Code session, type /mcp, pick figma and choose Authenticate"; when one loads but',
+  '              answers with an authentication error, "sign in to Figma again"; else null',
   '  fixKind: "manual" when present is false, else "none"',
   '  optional: true',
   'Call nothing else.',

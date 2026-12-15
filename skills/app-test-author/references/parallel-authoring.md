@@ -167,6 +167,9 @@ payload file.
    the private folder: `browser.mjs <folder>/browser-0 open --headed
    <login URL>`, fill the username, have the person type the password there,
    then `browser.mjs <folder>/browser-0 state-save <signInFile>` and `close`.
+   While the `app-testing` tools serve `mint_test_user_session`, neither
+   sign-in is made: that tool writes the storage state the file needs
+   (`app-test-create-loop/references/sign-in.md`, _The platform path_).
 4. **Write the run file** with those facts, `users` holding the test user
    with its `signInFile` (empty for a public app), and `scenarios` empty.
    Then, unless the subject is the platform, write its browser config:
@@ -256,7 +259,12 @@ same way from that source:
    part gets its roles the way Phase 1 names them (`local-adaptations.md`).
    Survey the surfaces the scenarios start on, as the authoring run does,
    so each entry names a `surveyFile`, but propose no scenarios of your
-   own.
+   own. A `scenarios.json` (the migrate loop writes one) maps field for
+   field: its `key` is the key field, and each scenario's `module`,
+   `feature`, `scenarioGroup`, `title`, `description`, `priority`,
+   `startingUrl` and `roles` are taken as written, with its `locatorHints`
+   copied whole into the entry's `locatorHints` (`local-rules.md`, _Locator
+   hints from a repo test_).
 4. **Approve.** Ask the approval question the authoring run asks, with its
    submit choice, listing each scenario as `<key> — <title>` and naming the
    key field you picked and any groups you derived. Name in the same
@@ -318,7 +326,9 @@ that is a Google Sheet link is read this way:
    not hold takes the sheet's row as it is, with the app's URL as its
    starting URL. A scenario's `provision` names recipes in that firing's
    `journeys.json` (`provisioning`); copy each recipe whole into the
-   entry's `provision`, so the helper has the method, path, body keys and
+   entry's `provision`, and a scenario's `locatorHints` whole into the
+   entry's `locatorHints` (`local-rules.md`, _Locator hints from a repo
+   test_), so the helper has the method, path, body keys and
    delete path without reading the discover run. `results.md` names the sheet's link as
    the source and `Key` as the key field, and the ledger's run header
    carries the link.
@@ -418,5 +428,7 @@ When every helper has reported:
    session is still there, and give its path.
    Then delete `.sessions/<sessionId>/test-author/`: the run file, the
    survey files and the helpers' work folders belong to this run only.
+   Only that folder: `.sessions/<sessionId>/` itself holds the session's own
+   setup, and a run that removed it had to open the solution again.
 3. Delete `<run-folder>/payloads/`.
 4. Report per SKILL.md.

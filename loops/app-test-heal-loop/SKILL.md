@@ -1,6 +1,7 @@
 ---
 name: app-test-heal-loop
-description: Heals and re-authors the Test Studio test cases of a UnifyApps app whose last run failed, without a person in the loop — one helper per red case replays it live as its test users and names the root cause; a locator red gets its one element re-pointed, a test defect (timing, step shape, data isolation, a changed UI, a stale expectation) is re-authored from the case's saved description and re-delivered through the green gate, a case that replays green is re-run once, and every other red (an app bug, a backend error, the environment, an AI dependency, a product decision) is reported under its root cause with its next step. The main session applies a written policy in place of every confirmation, and a separate judge agent closes every firing. The person starts it by typing the slash command, alone, with a case name, with the firing id of an analyse-run that routed reds to it, or with `--retry` and an earlier heal firing; `setup` saves the test users' sign-ins the loop replays with.
+description: Heals and re-authors the Test Studio test cases of a UnifyApps app whose last run failed, without a person in the loop — one helper per red case replays it live as its test users and names the root cause; a locator red gets its one element re-pointed, a test defect (timing, step shape, data isolation, a changed UI, a stale expectation) is re-authored from the case's saved description and re-delivered through the green gate, a case that replays green is re-run once, and every other red (an app bug, a backend error, the environment, an AI dependency, a product decision) is reported under its root cause with its next step. The main session applies a written policy in place of every confirmation, and a separate judge agent closes every firing. Use when the triage loop hands it an analyse-run's firing id, or the person asks in words to heal an app's failing cases, one case, a firing's reds, or what an earlier heal firing left; `setup` saves the test users' sign-ins the loop replays with.
+user-invocable: false
 ---
 
 # Heal loop — every red, unattended
@@ -17,17 +18,16 @@ softened to reach green; nothing the policy refuses is written.
 
 ## Where it runs
 
-In the main Claude session, by command:
+In the main session, loaded with the Skill tool in one of these forms.
+A person asks for it in words, for example "heal the failing cases of run <id>".
 
-- `/ua:app-test-heal-loop setup for <app URL>` — once per app: saves
+- `ua:app-test-heal-loop setup for <app URL>` — once per app: saves
   the sign-in of every test user the app's cases run as (_Setup_).
-- `/ua:app-test-heal-loop for <app URL>` — every case whose newest
-  execution failed.
-- `/ua:app-test-heal-loop <case name> for <app URL>` — that case's
-  last execution.
-- `/ua:app-test-heal-loop --from <firing id> for <app URL>` — the reds
+- `ua:app-test-heal-loop for <app URL>` — every case whose newest execution failed.
+- `ua:app-test-heal-loop <case name> for <app URL>` — that case's last execution.
+- `ua:app-test-heal-loop --from <firing id> for <app URL>` — the reds
   an analyse-run firing recorded (its ledger rows).
-- `/ua:app-test-heal-loop --retry <firing id> for <app URL>` — what an
+- `ua:app-test-heal-loop --retry <firing id> for <app URL>` — what an
   earlier heal firing left for later: its environment and budget skips go
   on again, except a red on a branch preview, its flow-change proposals and failed updates go on as update
   jobs with the diagnosis it recorded; with `--hooks`, once the app has shipped the hooks asked for, its `no stable hook` cases too.
@@ -406,15 +406,17 @@ step 5 one line per case as its row is decided. A statement, never a question.
    <id> --patches <firing>/patches`. Before the judge row exists its one
    expected problem is `no judge:<id> row`; fix every other problem it
    names first. Then one fresh agent (`Agent(subagent_type:
-   "general-purpose")`) gets the exit condition below, verbatim, the
-   check-heal output, and the paths of the run file, the patches and
-   payloads folders, the ledger and the report. Record its answer as the
-   `judge:<id>` row (`verdict`: `met` or `not met`, and the open clauses).
+   "general-purpose", model: "sonnet")`) gets the exit condition below,
+   verbatim, the check-heal output, and the paths of the run file, the
+   patches and payloads folders, the ledger and the report. Record its
+   answer as the `judge:<id>` row (`verdict`: `met` or `not met`, and the
+   open clauses).
    `not met` → fix what it names, run check-heal again and judge again
-   with a fresh agent, at most two more rounds; then the report names the
-   open clause. After the last judge row, check-heal must answer `ok:
-   true`. A firing that took on no case and skipped none (nothing to heal,
-   needs choice) ends with its firing row and report, without a judge.
+   with a fresh agent of the same form, `model: "sonnet"` included, at most
+   two more rounds; then the report names the open clause. After the last
+   judge row, check-heal must answer `ok: true`. A firing that took on no
+   case and skipped none (nothing to heal, needs choice) ends with its
+   firing row and report, without a judge.
 
    > Exit condition: `loop.mjs check-heal` reports no problem but the
    > missing judge row; the loop ledger is the record, and a row file in
@@ -498,4 +500,4 @@ after the policy. The update job's one write is its re-delivery.
 
 ## Self-review
 
-Before the closing summary, the loop orchestrator's shared self-review rules (its self-review reference): `node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/loop-orchestrator/scripts/loops.mjs" signals finish --run <firing folder> --json`, `<firing folder>/self-review.md` (what in this loop's text, scripts or tools made the run slower or wrong, from the run's files), each record it says is due named in the summary with an offer of `/ua:give-feedback` (nothing is sent unless the person runs it), and the summary's last line, `Loop review: …`. The same command's `signals add` records a signal during the run.
+Before the closing summary, the shared [self-review](../../loop-kit/rules/self-review.md) rules: `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/loops.mjs" signals finish --run <firing folder> --json`, `<firing folder>/self-review.md` (what in this loop's text, scripts or tools made the run slower or wrong, from the run's files), each record it says is due named in the summary with an offer of `/ua:give-feedback` (nothing is sent unless the person runs it), and the summary's last line, `Loop review: …`. The same command's `signals add` records a signal during the run.

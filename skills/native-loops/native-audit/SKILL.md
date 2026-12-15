@@ -11,7 +11,7 @@ allowed-tools: Bash(node:*), Bash(bash:*), Read, Write, Edit, Agent, Skill, AskU
 `native-audit <app | page[,page]> [ui,touch-feedback,perf,security,data,logic]`
 
 Runs once: finds everything wrong with the pages in scope of a MOBILE app, as
-ranked issues, and stops there. Fixing is `/ua:native-fix-loop`,
+ranked issues, and stops there. Fixing is `native-fix-loop`,
 whose quick audit runs these same checks.
 
 ## Run it
@@ -20,7 +20,7 @@ whose quick audit runs these same checks.
    `audit`): the platform, health, resume, the run folder, the impact analysis,
    the device queue, the board and the run log come from there.
    On a WEB app (`loops platform` answers it), say
-   "This is a WEB app. Use /ua:app-fix-loop; its find-issues way in runs the audit." and stop.
+   "This is a WEB app. Use /ua:repair-loop <app>; its find-issues way in runs the audit." and stop.
 2. Then the steps below, in order.
 3. Finish as the orchestrator's § Finish says, with the outputs below.
 
@@ -86,6 +86,6 @@ failed with a reason; and the board is written.
 version audited and how it was proven, and `Not reached`.
 
 **Approvals:** the run settings only when the scope or the design is unclear;
-the fix approval at the end ("<n> issues open. Fix them now?"), which starts
-`/ua:native-fix-loop` with `issues/merged.md`. Nothing on the tenant
+the fix approval at the end ("<n> issues open. Fix them now?"), which loads
+`ua:native-fix-loop` with the Skill tool, with `issues/merged.md`. Nothing on the tenant
 changed.

@@ -6,6 +6,7 @@ import { makeWorkFolder, writeState } from '../folder/local.mjs';
 import { withDecision, withQuestion, withEntity } from '../lib/ledger.mjs';
 
 export const TASK_HISTORY_MAX = 20;
+export const BUILDERS_MAX = 50;
 const TASK_STATUSES = ['done', 'stopped'];
 
 const text = (value) => typeof value === 'string' && value.trim() ? value.trim() : null;
@@ -27,6 +28,24 @@ const history = (state, task) => [...(state.tasks ?? []), task].slice(-TASK_HIST
 // A platform id such as e_b61210e4 or d_a1b2c3; task update --done takes a name or an id.
 const looksLikeId = (value) => /^[a-z]+_[0-9a-f]{4,}$/u.test(String(value ?? ''));
 const targetFor = (current, entity) => (current?.targets ?? []).find((target) => sameEntity(target?.name, entity) || (target?.id && sameEntity(target.id, entity)));
+
+// The names one entity goes by in this session: the text given, the id given
+// with --entity-id, and the other half of a name/id pair the task's targets or
+// the ledger already know. A page sent once by name and once by id is one page.
+function entityKeys(state, current, entity, entityId) {
+  const keys = new Set([entity, entityId].filter(Boolean).map((value) => String(value).trim().toLowerCase()));
+  const known = [...(current?.targets ?? []), ...(state.ledger?.entities ?? [])];
+  for (const ref of known) {
+    const names = [ref?.name, ref?.id].filter(Boolean).map((value) => String(value).trim().toLowerCase());
+    if (names.some((name) => keys.has(name))) names.forEach((name) => keys.add(name));
+  }
+  return keys;
+}
+// A builder entry belongs to one solution on one tenant: after a switch, the
+// same page name in the new solution is another page.
+const inSolution = (state) => (held) => (held.tenant ?? null) === (state.tenant ?? null) && (held.solutionId ?? null) === (state.solutionId ?? null);
+const heldBy = (held, keys) => [held.entity, held.entityId].some((value) => value && keys.has(String(value).trim().toLowerCase()));
+export const solutionBuilders = (state) => (state.builders ?? []).filter(inSolution(state));
 
 export async function run(command, args, flags, ctx) {
   const state = ctx.state ?? {};
@@ -66,14 +85,32 @@ export async function run(command, args, flags, ctx) {
     if (flags.plan !== undefined) next.planId = text(flags.plan);
     if (flags.waiting !== undefined) next.waiting = json(flags.waiting, 'waiting');
     if (text(flags.approval)) next.approvals = [...(current.approvals ?? []), flags.approval.trim()];
-    let workFolder;
+    let workFolder, builders, agent;
     if (flags.sent !== undefined) {
       // A piece handed to a builder agent. Kept until its read-back is recorded,
       // so a resume after a crash knows what may be half written.
       const entity = text(flags.entity);
       if (!text(flags.sent) || !entity) throw new UaError('USAGE', '--sent needs what was sent and --entity, the name or id of what it changes.');
-      const agent = text(flags.agent);
-      if (agent) workFolder = makeWorkFolder(ctx.home, agent, ctx.sessionId);
+      const entityId = text(flags['entity-id']);
+      // One builder per entity for the whole session, across tasks: two builders
+      // writing one page undo each other's edits, and a fresh one rebuilds the
+      // page's context from scratch for a fix its first builder already holds.
+      const keys = entityKeys(state, current, entity, entityId);
+      const owner = solutionBuilders(state).find((held) => heldBy(held, keys));
+      if (text(flags.agent) && owner && !sameEntity(owner.agent, flags.agent)) {
+        throw new UaError('ENTITY_HAS_BUILDER', `${entity} already has a builder, ${owner.agent}. Send this piece to it with SendMessage. When it holds over 250k tokens, start the fresh builder under the same name, ${owner.agent}.`, { entity, agent: owner.agent });
+      }
+      // A piece sent with no --agent on an entity that has a builder is that builder's piece.
+      agent = text(flags.agent) ?? owner?.agent ?? null;
+      if (agent) {
+        workFolder = makeWorkFolder(ctx.home, agent, ctx.sessionId);
+        const id = entityId ?? owner?.entityId ?? [...keys].find(looksLikeId) ?? null;
+        // Sent by its id (an e_… id or an app's slug id), the entry keeps the name a person reads.
+        const byId = looksLikeId(entity) || (id && sameEntity(entity, id));
+        const name = owner && byId ? owner.entity : entity;
+        const entry = { entity: name, ...(id ? { entityId: id } : {}), agent, tenant: state.tenant ?? null, solutionId: state.solutionId ?? null, at: now };
+        builders = [...(state.builders ?? []).filter((held) => !(inSolution(state)(held) && heldBy(held, keys))), entry].slice(-BUILDERS_MAX);
+      }
       next.sent = [...(current.sent ?? []).filter((piece) => !sameEntity(piece.entity, entity)),
         { what: flags.sent.trim(), entity, agent, ...(workFolder ? { workFolder } : {}), at: now }];
     }
@@ -89,8 +126,11 @@ export async function run(command, args, flags, ctx) {
       ledger = withEntity(state.ledger, { kind: target?.kind ?? null, id: target?.id ?? (looksLikeId(entity) ? entity : null),
         name: target?.name ?? entity, status: 'done' });
     }
-    save({ currentTask: next, ...(ledger ? { ledger } : {}) });
-    return { data: { currentTask: next, ...(workFolder ? { workFolder } : {}) }, message: workFolder ? `Task ${next.id} updated. Work folder: ${workFolder}` : `Task ${next.id} updated.` };
+    save({ currentTask: next, ...(ledger ? { ledger } : {}), ...(builders ? { builders } : {}) });
+    const toBuilder = flags.sent !== undefined && agent && !text(flags.agent)
+      ? ` ${text(flags.entity)} has a builder, ${agent}: send this piece to it with SendMessage.` : '';
+    return { data: { currentTask: next, ...(workFolder ? { workFolder } : {}), ...(toBuilder ? { builder: agent } : {}) },
+      message: `${workFolder ? `Task ${next.id} updated. Work folder: ${workFolder}` : `Task ${next.id} updated.`}${toBuilder}` };
   }
   if (command === 'end') {
     const status = flags.status ?? 'done';

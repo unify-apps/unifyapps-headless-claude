@@ -26,15 +26,15 @@ Pass one with `--kind`:
 
 | Kind | The ask is about |
 |---|---|
-| `app` | an app or what is on its pages: a page, a screen, a table, a filter, a layout, a whole app. Building or running tests of an app (Test Studio cases) is `app` too. |
+| `app` | an app or what is on its pages: a page, a screen, a table, a filter, a layout, a whole app. Building or running tests of an app (Test Studio cases) is `app` too; "automation testing" or "test automation" means automating an app's tests. |
 | `automation` | a process that runs with no person on a screen: a schedule, a trigger, a notification, a sync, an integration, an API call, a failed run. |
 | `ai-agent` | an agent's behaviour or its parts, or its evaluation datasets. |
 | `content` | a deck, a presentation, a pitch, slides or a video. It is never an app build, even when it shows an app. |
-| `object` | the data model itself: add or change fields or objects, load or fix records. An automation or an agent that acts on a record is still that automation or agent. |
+| `object` | the data model itself: add or change fields or objects, load or fix records, set a value on a user's own record ("assign the partner id to my user"), move from an old object to a new one (`ua:object-build-loop`). Also what no loop builds: a custom connector, an environment variable, a team or a role (the script answers that no loop builds it). An automation or an agent that acts on a record is still that automation or agent. An integration an automation runs is `automation`; only the connector itself (its actions, triggers and authentication) is `object`. |
 | `unknown` | it could be two kinds of thing, or which app it is cannot be told. The person is asked. Prefer this to a guess. |
 
-A ticket key, a Figma link, or a link to an app, page, agent or automation
-needs no kind: pass it as it is, and the script reads it.
+A ticket key, a Figma link, or a link to an app, page, agent, automation or
+object needs no kind: pass it as it is, and the script reads it.
 
 ## For an app
 
@@ -42,7 +42,9 @@ needs no kind: pass it as it is, and the script reads it.
   app in the solution, an ask about a page or a screen is that app.
 - `--new --platform web|mobile`: an app the solution does not have yet.
 - Neither: the script takes the app named in the ask, or the one holding a
-  page named in it, or the solution's only app, and asks when none fits.
+  page named in it, or the solution's only app, and asks when none fits. In a
+  solution with no app, a build whose words say web or mobile is a new app on
+  that platform.
 
 ## Examples
 
@@ -60,3 +62,10 @@ T "a leave app for field staff" --verb scope --kind app --new --platform mobile 
 names an agent or automation of another kind than the one you passed. Read
 it, then run `T` again with the right kind, or hand over as it is when you are
 sure. `target: unknown` with a `reason` means ask the person one question.
+
+## After the hand-over
+
+The loop that `loops target` named runs the whole ask. Never leave the loop
+to do the work directly because it looks small, and never ask the person
+whether to run the full loop. It ends where its own SKILL.md says it stops,
+or when the person says "no loop" or "stop".

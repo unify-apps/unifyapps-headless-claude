@@ -117,6 +117,24 @@
         "/mcp/context-graph"
       ]
     },
+    "data-pipeline": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/data-pipeline"
+      ]
+    },
+    "solution-builder": {
+      "command": "node",
+      "args": [
+        "-e",
+        "const p=require('path');const r=process.env.CLAUDE_PLUGIN_ROOT||process.cwd();const f=require('fs').realpathSync(p.join(r,process.argv[1]));process.argv.splice(1,1,f);import(require('url').pathToFileURL(f).href)",
+        "scripts/mcp-bridge.mjs",
+        "/mcp/solution-builder"
+      ]
+    },
     "playwright": {
       "command": "node",
       "args": [

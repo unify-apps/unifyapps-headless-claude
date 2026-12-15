@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { copyDistribution } from './release/distribution.mjs';
 import { pluginId } from './release/plugin-id.mjs';
+import { clientHost, UNIFYAPPS_HOST } from './lib/client-host.mjs';
 
 // The operating system refused the file itself: wrong format for this machine
 // (ENOEXEC), gone from PATH between the check and the call (ENOENT), or not
@@ -62,6 +63,10 @@ export function installLocal({ source, uaHome, run }) {
 // keeps whatever the caller typed (macOS TMPDIR is /var/… → /private/var/…).
 const entry = process.argv[1] && fs.existsSync(process.argv[1]) ? fs.realpathSync(process.argv[1]) : '';
 if (entry === fs.realpathSync(fileURLToPath(import.meta.url))) {
+  if (clientHost() === UNIFYAPPS_HOST) {
+    console.error('This installs UnifyApps Headless into Claude Code. For the UnifyApps app, run the install command from the install guide in a terminal, then type /reload-plugins in the app.');
+    process.exit(2);
+  }
   const home = os.homedir();
   const uaHome = path.resolve(process.env.UA_HOME || path.join(home, '.unifyapps-solutions'));
   try {

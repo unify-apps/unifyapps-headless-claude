@@ -18,6 +18,7 @@ Copy the shape of real rows from the biggest record: the same fields, the same k
 - Rows on every tab or category the page shows, so each tab has a full list.
 - A few edge rows: a zero amount, a long name, an empty optional field.
 - A key value nobody will mistake for real data, such as `TEST-<date>-<n>`.
+- The state each row is seeded in. A row a test needs open, live or paused is seeded that way and the manifest records it; a row that only has to exist is seeded in a final state the app ignores (ended, closed), never open, live or paused. In a status-driven app an open, live or paused row is the one the app treats as current, so step 7 ends every row still open, live or paused before you finish.
 
 Make the parent record too, if the page reads one (the row the key points at). Fill every required field.
 
@@ -32,16 +33,31 @@ UnifyApps Headless's rules for seed rows apply. A builder writes every row the s
 ## 6. Read back and record
 
 - `get_records` filtered on the key, per object. The count must match the file.
+- Read back the state of every row and write it into the manifest: `live` for a row a test needs open, live or paused, `final` for a row in a final state the app ignores (ended, closed). A row still `live` is not left that way: step 7 ends it.
 - Write the manifest. Keep it in the run folder, not in the repo.
 
 ```json
 {
   "app": "<app id>", "page": "<page id>", "key": { "field": "<plain name>", "value": "<seeded value>" },
-  "made": [ { "object": "<object>", "ids": ["<id>"], "at": "<ISO time>", "why": "<one line>" } ],
+  "made": [ { "object": "<object>", "ids": ["<id>"], "at": "<ISO time>", "why": "<one line>", "state": "live|final" } ],
   "triggersSeen": [ "<automation name>: <what it does on write>" ],
   "removed": []
 }
 ```
+
+## 7. End the rows a test needed live
+
+A row the test itself needed open, live or paused is not left that way. When the
+test that needed it is done, transition it to a final state the app ignores
+(ended, closed) through `ua:fde-agent` (`apply_record_edits`), the same way
+[cleanup](cleanup.md) does a delete. A row with no way to end it is deleted
+instead. Read each one back live and set its manifest `state` to `final`; a row
+still `live` in the manifest is a row the run has not finished with.
+
+This step runs at the end of the run, before the report, wherever the run is
+this block's: a `test-author` stage ends its rows here, and the
+orchestrator's Finish names the same list. A run that leaves a row `live` is not
+done.
 
 ## Seen in real work
 

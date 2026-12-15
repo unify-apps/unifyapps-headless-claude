@@ -2,7 +2,7 @@
 
 Every P0 and P1 rule, by area. A page you build or change meets each one that applies to the app type before you report it done.
 
-716 rules.
+718 rules.
 
 ## Contents
 
@@ -268,6 +268,7 @@ Every P0 and P1 rule, by area. A page you build or change meets each one that ap
 - Read a block's own value in its handlers as b_<id>['value'], never self, this or bare value, which clear silently.
 - Use only preset names in formatDateByFormatType and convert ISO or epoch text to a Date first; relative presets throw on the wrong text.
 - Use /* */, never //, for comments inside {{ }}; bindings are joined onto one line and // empties the value.
+- Give a block a data-* HTML attribute only when its CSS or a page or app <style> selects on it; an attribute only a script reads is a hook for code drawing what a Chart, Repeatable or Table block should draw. (web only)
 
 ## Loading, empty and error states
 
@@ -376,6 +377,7 @@ Every P0 and P1 rule, by area. A page you build or change meets each one that ap
 - Add Table bulk actions only with MULTIPLE row selection; SINGLE or NONE never shows the bulk bar.
 - Fill every Tab's panel; a tab left on __PLACEHOLDER__ shows a blank panel.
 - Write every Timer value in milliseconds and the mode as a bare string, re-setting start and end when switching mode.
+- Put a glyph in an Icon block with a `get_icon_options` name. Only when no name fits, use an icon from the app's own library (`get_custom_icon_options`), or add your SVG to it with `upload_custom_icons` and write the `url` it returns into `content.icon`. On a tenant without those tools, upload the SVG with `upload_public_file` and write its `https` link, and tell the person to add it under App Settings > Custom Icons to pick it again. A raw `<svg>` string draws nothing. Put a picture in an Image block. Never write `<svg>` markup into a Typography's content.value: it bloats the config past reading and ignores the theme.
 - Write controlMediaUploads maxFileSize in megabytes; a byte count means no limit.
 - Don't use pickFromGallery on web; it throws there, use uploadFiles. (web only)
 - Include an image type in supportedFileTypes on capturePhoto, or every captured photo is rejected.

@@ -2,17 +2,17 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { DEFAULT_MODE, GLOBAL_WORKSPACE_NAME, UaError, normalizeTenant, normalizeStorage, norm, actorsMatch, SOLUTION_TAG, SOLUTION_ID } from '../lib/contracts.mjs';
-import { GLOBAL_WORKSPACE, isGlobalWorkspace, resolveWorkspace, workspaceOf } from '../platform/workspaces.mjs';
 import { isUaPlan, parseMemory, renderMemory, parseFeature, parsePlan } from '../lib/formats.mjs';
 import { isPrd, prdIndex } from '../lib/prd.mjs';
 import { serviceFor } from '../platform/service.mjs';
+import { GLOBAL_WORKSPACE, isGlobalWorkspace, resolveWorkspace, workspaceOf } from '../platform/workspaces.mjs';
 import { fetchUserIdentity, knownEnvironment } from '../platform/user-context.mjs';
 import { withRetry } from '../lib/retry.mjs';
 import { paths, solutionKey, canonicalCwd, readConfig, registerSession, registerSignIn, solutionsForTenant, sessionsForSolution, readState, writeState, resetSessionState, reconcileRecords, readRecord, readRecords, validatedSessionId, assertStarted, writeConfig, ensureFolderSelection } from '../folder/local.mjs';
 import { assertTenantBindingFree, connectTenantBinding, moveSessionHere, sessionForFolder } from '../folder/session-registry.mjs';
 import { fetchSolution, readSyncStatus, refreshCurrent, refreshCurrentIfStale, writeSyncStatus } from '../folder/solution-sync.mjs';
 import { setupTenantMcp } from '../platform/tenant-mcp.mjs';
-import { linkedAssetRefs, listCachedEntities, refreshLinkedEntities, solutionLinks } from '../folder/entity-cache.mjs';
+import { linkedAssetRefs, linkedPackageOf, listCachedEntities, refreshLinkedEntities, solutionLinks } from '../folder/entity-cache.mjs';
 import { syncSolutionSkills } from '../folder/skill-sync.mjs';
 import { readInterfaceManifest } from '../folder/interface-cache.mjs';
 import { checkTenantStorage, isLocalId } from '../platform/storage-check.mjs';
@@ -21,6 +21,7 @@ import { entityUrl, rowsTable } from '../lib/entity-links.mjs';
 import { liveSessionIds, maybeStopped } from '../lib/progress-table.mjs';
 import { parseEntityInput, extractLinks } from '../lib/entity-target.mjs';
 import { callSolutionTool } from '../platform/solution-mcp.mjs';
+import { bridgeTenantFor } from '../mcp-bridge.mjs';
 import { claimHandoff, claimedHandoffIdentity, claudeApp, consumeHandoff, handoffFolder, handoffIdentity, folderHoldsSolution, HANDOFF_REQUEST_MAX, pinHandoff, readHandoff, releaseHandoff, validHandoffEntity, writeHandoff } from '../folder/handoff.mjs';
 
 const required = (value, label) => {
@@ -29,8 +30,8 @@ const required = (value, label) => {
 };
 const tenantFrom = (flags) => normalizeTenant(required(flags.tenant, 'Tenant'));
 /**
- * One workspace id with the name the person would recognise. The name is a
- * courtesy: a tenant that cannot list workspaces just now still opens the
+ * One tenant workspace id with the name the person would recognise. The name is
+ * a courtesy: a tenant that cannot list workspaces just now still opens the
  * solution, with the id standing in for the name.
  */
 const namedWorkspace = async (tenant, workspaceId) => {
@@ -40,14 +41,15 @@ const namedWorkspace = async (tenant, workspaceId) => {
   catch { return workspaceOf({ workspaceId: id }); }
 };
 /**
- * The workspace a create was asked for. No `--workspace` means Global, which is
- * what a tenant with no workspaces, and every folder set up before this, uses.
- * A named workspace is resolved on the tenant, so a typo is refused here rather
- * than silently creating the solution somewhere else.
+ * The tenant workspace a create was asked for. No `--workspace` means Global,
+ * which is what a tenant with no workspaces, and every folder set up before
+ * this, uses. A named one is resolved on the tenant, so a typo is refused here
+ * rather than silently creating the solution somewhere else.
  */
-const workspaceFrom = async (tenant, flags) => {
+const workspaceFrom = async (tenant, flags, storage) => {
   const asked = flags.workspace === undefined ? '' : String(flags.workspace).trim();
-  if (!asked || isGlobalWorkspace(asked)) return { ...GLOBAL_WORKSPACE };
+  if (!asked || isGlobalWorkspace(asked) || asked.toLowerCase() === GLOBAL_WORKSPACE_NAME.toLowerCase()) return { ...GLOBAL_WORKSPACE };
+  if (storage === 'local') throw new UaError('USAGE', 'A solution kept in this folder has no tenant workspace. Leave --workspace out.');
   return resolveWorkspace(tenant, asked);
 };
 const featuresFor = (records) => records.flatMap((record) => {
@@ -86,28 +88,46 @@ const foldersFor = (host, id) => {
   return [...new Set(sessions.map((entry) => entry.cwd))].filter((folder) => folder && fs.existsSync(folder));
 };
 const MAX_NAME_MATCHES = 10;
-// Solutions on the tenant whose name holds `name`, exact names first, so setup
-// can open the one the person meant instead of creating a second with that name.
-// A tenant with local storage has no solution records, so only this machine's
+// The read-only finder on /mcp/solution-builder answers who built each match and when it last
+// changed, so a person can tell two same-named solutions apart, and can narrow by who built it.
+// A tenant whose llm-tools predates it still has the name-only search on /mcp/solution.
+async function findOnTenant(host, { name, owner }, sessionId) {
+  const args = { ...(name ? { name } : {}), ...(owner ? { owner } : {}), limit: MAX_NAME_MATCHES };
+  let found;
+  try { found = await callSolutionTool(host, 'find_solution', args, { sessionId, route: '/mcp/solution-builder', answerRefusals: true }); }
+  catch (error) {
+    if (!error?.details?.missingTool) throw error;
+    if (owner) throw new UaError('PLATFORM_UNREACHABLE', `${host} cannot search solutions by who built them yet.`, { host, missingTool: 'find_solution' });
+    found = await callSolutionTool(host, 'search_solutions', { name }, { sessionId });
+    if (found?.result !== 'ok' || !Array.isArray(found.matches)) throw new Error(found?.message ?? 'the search gave no answer.');
+    return found.matches.map((row) => ({ id: row.id, name: row.name ?? null, exact: row.exact === true }));
+  }
+  // An owner find_solution could not settle (no such person, or one it will not guess) is refused in its own words.
+  if (found?.result === 'invalid') throw new UaError('USAGE', found.message ?? 'The tenant could not search for that solution.');
+  if (found?.result !== 'ok' || !Array.isArray(found.solutions)) throw new Error(found?.message ?? 'the search gave no answer.');
+  const wanted = norm(name ?? '');
+  return found.solutions.map((row) => ({ id: row.id, name: row.name ?? null, exact: Boolean(name) && norm(row.name) === wanted,
+    status: row.status ?? null, ownerName: row.ownerName ?? null, modifiedAt: row.modifiedAt ?? null }));
+}
+// Solutions on the tenant whose name holds `name`, exact names first, and built by `owner`
+// when one is given, so setup can open the one the person meant instead of creating a second
+// with that name. A tenant with local storage has no solution records, so only this machine's
 // folders can answer; a failed search is a warning, never a guess.
-async function solutionsNamed(host, name, sessionId) {
+async function solutionsNamed(host, name, sessionId, owner = null) {
   const wanted = norm(name), warnings = [];
   let rows;
-  // search_solutions already dedupes, marks exact, puts exact names first and
-  // stops at 10; only this machine's own list needs that done here.
   if (readConfig().tenantStorage[host]?.storage === 'local') {
+    if (owner) warnings.push(`${host} keeps solutions in folders on this machine, which do not record who built them, so "${owner}" was not checked.`);
     const local = solutionsForTenant(host).filter((row) => norm(row.name).includes(wanted));
     rows = [...new Map(local.map((row) => [row.id, { id: row.id, name: row.name, exact: norm(row.name) === wanted }])).values()]
       .sort((a, b) => Number(b.exact) - Number(a.exact)).slice(0, MAX_NAME_MATCHES);
   } else {
-    try {
-      const found = await callSolutionTool(host, 'search_solutions', { name: name.trim() }, { sessionId });
-      if (found?.result !== 'ok' || !Array.isArray(found.matches)) throw new Error(found?.message ?? 'the search gave no answer.');
-      rows = found.matches.map((row) => ({ id: row.id, name: row.name ?? null, exact: row.exact === true }));
-    } catch (error) {
-      if (['AUTH_EXPIRED', 'PERMISSION_REQUIRED'].includes(error?.code)) throw error;
-      warnings.push(error?.details?.missingTool ? `${host} does not have the solution search yet, so UnifyApps Headless could not check the name "${name}".`
-        : `Could not search ${host} for solutions named "${name}": ${error.message}`); rows = [];
+    try { rows = await findOnTenant(host, { name: name.trim() || null, owner }, sessionId); }
+    catch (error) {
+      if (['AUTH_EXPIRED', 'SIGN_IN_READ_FAILED', 'PERMISSION_REQUIRED', 'MODULE_DISABLED'].includes(error?.code)) throw error;
+      const what = owner ? `solutions${name.trim() ? ` named "${name.trim()}"` : ''} built by "${owner}"` : `solutions named "${name}"`;
+      warnings.push(error?.details?.missingTool && !owner ? `${host} does not have the solution search yet, so UnifyApps Headless could not check the name "${name}".`
+        : `Could not search ${host} for ${what}: ${error.message}`); rows = [];
     }
   }
   return { matches: rows.map((row) => ({ ...row, folders: foldersFor(host, row.id) })), warnings };
@@ -144,15 +164,15 @@ async function open(host, id, ctx, { overrideFolder = false, storage = 'platform
   if (created) pinHandoff(ctx.cwd, id);
   const name = records.solution.properties.name;
   const key = solutionKey(name, host, id);
-  // The workspace is the solution record's own, never a choice made here: the
-  // record already lives somewhere, and everything this folder builds has to land
-  // beside it. A local solution has no workspace at all.
+  // The tenant workspace is the solution record's own, never a choice made here:
+  // the record already lives somewhere, and everything this folder builds has to
+  // land beside it. A local solution has no workspace at all.
   const workspace = storage === 'local' ? { ...GLOBAL_WORKSPACE } : await namedWorkspace(host, records.solution.projectId);
-  // `create_solution` on a tenant whose llm-tools predates its `workspaceId`
-  // drops it and makes the record in Global. Refused here, before the folder is
-  // settled on it, so setup asks again rather than building in the wrong place.
+  // A `create_solution` that predates its `workspaceId` drops it and makes the
+  // record in Global. Refused here, before the folder is settled on it, so setup
+  // asks again rather than building in the wrong place.
   if (expectedWorkspace && storage !== 'local' && String(workspace.id) !== String(expectedWorkspace.id)) {
-    throw new UaError('WORKSPACE_MISMATCH', undefined, { asset: `The new solution "${records.solution.properties.name}"`,
+    throw new UaError('WORKSPACE_MISMATCH', { asset: `The new solution "${name}"`,
       assetWorkspace: workspace.name, solutionWorkspace: expectedWorkspace.name });
   }
   ensureFolderSelection(ctx.cwd, { tenant: host, solutionId: id, override: overrideFolder });
@@ -201,7 +221,7 @@ async function open(host, id, ctx, { overrideFolder = false, storage = 'platform
     startedAt: new Date().toISOString(),
     planIds: continuingSameSession && Array.isArray(previous.planIds) ? previous.planIds : [] }, sessionId);
   registerSession({ sessionId, cwd: ctx.cwd, tenant: host, solutionId: id, solutionName: name, storage,
-    workspaceId: workspace.global ? undefined : workspace.id, workspaceName: workspace.global ? undefined : workspace.name });
+    workspaceId: workspace.id, workspaceName: workspace.global ? undefined : workspace.name });
   // This open just pulled the whole solution, so it records the sync status a
   // typed `solution refresh` would have. Without this the status file still
   // describes an older pass, and the session start that opened the folder waits
@@ -218,7 +238,7 @@ async function open(host, id, ctx, { overrideFolder = false, storage = 'platform
     ...(skills.written.length || skills.removed.length || skills.flagged.length || skills.failed.length
       ? { skills: { fetched: skills.written.length, removed: skills.removed.length, flagged: skills.flagged.length, failed: skills.failed.length } } : {}),
     url, entityTable, ...(created ? { created: true, tagged } : {}), ...(movedFrom ? { movedFrom } : {}) },
-  message: `Working on ${name} on ${host}${storage === 'local' ? ', stored in this folder' : ''}.${movedFrom ? ` This Claude session now works in this folder, not ${movedFrom}.` : ''}` };
+  message: `Working on ${name} on ${host}${storage === 'local' ? ', stored in this folder' : ''}${workspace.global ? '' : ` in the ${workspace.name} workspace`}.${movedFrom ? ` This Claude session now works in this folder, not ${movedFrom}.` : ''}` };
 }
 /** The solutions on `tenant` that hold `target`, or `localOnly` when that tenant keeps solutions in folders. Reads only. */
 async function findEntitySolutions(tenant, target, sessionId) {
@@ -247,14 +267,18 @@ export const LOCATE_STATUS = Object.freeze({
   IN_THIS_SOLUTION: 'in-this-solution', UNLINKED_SAME_TENANT: 'unlinked-same-tenant', IN_OTHER_SOLUTION: 'in-other-solution',
   OTHER_TENANT: 'other-tenant', NOT_FOUND: 'not-found', LOOKUP_FAILED: 'lookup-failed', NO_SOLUTION_HERE: 'no-solution-here', INVALID_LINK: 'invalid-link',
 });
-const LOCATABLE_KINDS = new Set(['app', 'page', 'object', 'automation']);
+// The kinds the tenant's own solution search takes. An AI agent is not one of
+// them, so it is answered from this solution's own link rows instead.
+const SEARCHABLE_KINDS = new Set(['app', 'page', 'object', 'automation']);
+const LOCATABLE_KINDS = new Set([...SEARCHABLE_KINDS, 'agent']);
 /**
  * Which solution holds an entity on another tenant. Reads only, and never signs in:
  * without a sign-in there the answer is `unknown`, and the new session finds out.
  */
 async function lookElsewhere(link, sessionId) {
   const host = normalizeTenant(link.host);
-  if (!LOCATABLE_KINDS.has(link.kind)) return { status: 'unknown', reason: `solution find cannot look up a ${link.kind}` };
+  if (link.kind === 'agent') return { status: 'unknown', reason: 'the solutions of another tenant cannot be searched for an AI agent' };
+  if (!SEARCHABLE_KINDS.has(link.kind)) return { status: 'unknown', reason: `solution find cannot look up a ${link.kind}` };
   let found;
   try { found = await findEntitySolutions(host, { kind: link.kind, id: link.id, appId: link.appId }, sessionId); }
   catch (error) {
@@ -292,6 +316,32 @@ function resolveUnknownKind(id, home) {
   return null;
 }
 
+/** The AI agents this solution links, from its own solution record and its asset rows. */
+function linkedAgents(home) {
+  if (!home) return [];
+  try {
+    const solution = readRecord(home, 'solution');
+    if (!solution) return [];
+    return solutionLinks(solution, readRecords(home, 'asset')).filter((ref) => ref?.type === 'ai_agent' && ref.id).map((ref) => ref.id);
+  } catch { return []; }
+}
+/**
+ * Where an AI agent lives. The tenant's solution search takes no agent kind, so
+ * the only fact there is to read is whether this solution links it: listed is
+ * proof it belongs here, and its absence proves nothing at all, because no
+ * search can tell what another solution links. Never `unlinked-same-tenant` or
+ * `not-found` on that silence.
+ */
+function locateAgent(home, id) {
+  if (!linkedAgents(home).includes(id)) {
+    return { status: LOCATE_STATUS.LOOKUP_FAILED, error: { code: 'AGENT_SEARCH_UNSUPPORTED',
+      message: `This solution does not link the AI agent ${id}, and the solutions of this tenant cannot be searched for an AI agent. Run \`entity read ai-agent ${id}\` to add it here when the work belongs in this solution.` } };
+  }
+  const snapshot = (() => { try { return listCachedEntities(home).find((item) => item.entityType === 'ai_agent' && item.id === id); } catch { return null; } })();
+  const name = snapshot?.entity?.properties?.name ?? null;
+  return { entity: { id, kind: 'agent', name }, status: LOCATE_STATUS.IN_THIS_SOLUTION };
+}
+
 async function locateLink(link, ctx, here) {
   const tenant = here.tenant;
   // The host a link parsed to is on the link object whether or not the rest
@@ -319,6 +369,13 @@ async function locateLink(link, ctx, here) {
   // only once the session opens the solution, so checking the raw ctx.state here voted
   // NO_SOLUTION_HERE for a subfolder that `here` (sessionForFolder) knows is a member.
   if (!here.tenant || !here.id) return { ...row, status: LOCATE_STATUS.NO_SOLUTION_HERE };
+  if (target.kind === 'agent') return { ...row, ...locateAgent(ctx.home, target.id) };
+  // An app inside a package this solution links belongs to it with no link row
+  // of its own, so the tenant's solution search, which reads only link rows,
+  // cannot find it here.
+  const appId = target.kind === 'app' ? target.id : target.kind === 'page' ? target.appId : null;
+  const viaPackage = appId ? (() => { try { return linkedPackageOf(ctx.home, appId); } catch { return null; } })() : null;
+  if (viaPackage) return { ...row, entity: { id: target.id, kind: target.kind }, package: viaPackage, status: LOCATE_STATUS.IN_THIS_SOLUTION };
   let found;
   try { found = await findEntitySolutions(tenant, { kind: target.kind, id: target.id, appId: target.appId }, ctx.sessionId); }
   catch (error) { return { ...row, status: LOCATE_STATUS.LOOKUP_FAILED, error: { code: error?.code ?? 'ERROR', message: error?.message ?? String(error) } }; }
@@ -346,7 +403,10 @@ async function locateLink(link, ctx, here) {
 }
 export async function run(command, args, flags, ctx) {
   if (command === 'resolve') {
-    const tenant = tenantFrom(flags), text = required(args[0], 'Solution URL, ID or name');
+    const tenant = tenantFrom(flags);
+    const owner = typeof flags.owner === 'string' && flags.owner.trim() ? flags.owner.trim() : null;
+    // With --owner the name may be left out: "the one my teammate built" names no solution.
+    const text = owner && !args[0] ? '' : required(args[0], 'Solution URL, ID or name');
     const match = /^https?:\/\/([^/]+)\/p\/[^/]+\/solutions\/([^/?#]+)/i.exec(text);
     let data;
     if (match) {
@@ -356,12 +416,13 @@ export async function run(command, args, flags, ctx) {
       if (!/^[A-Za-z0-9_-]+$/.test(id)) throw new UaError('USAGE', 'Invalid solution ID.');
       data = { kind: 'url', host, id };
     } else if (SOLUTION_ID.test(text)) data = { kind: 'id', id: text };
-    else data = { kind: 'name', name: text, ...(await solutionsNamed(tenant, text, ctx.sessionId)) };
+    else data = { kind: 'name', name: text, ...(owner ? { owner } : {}), ...(await solutionsNamed(tenant, text, ctx.sessionId, owner)) };
     if (data.id) return { data, message: `Solution ${data.id}.` };
     const exact = data.matches.filter((row) => row.exact).length;
+    const asked = [data.name ? `"${data.name}"` : null, owner ? `built by "${owner}"` : null].filter(Boolean).join(', ');
     return { data, message: data.matches.length
-      ? `${data.matches.length} ${data.matches.length === 1 ? 'solution matches' : 'solutions match'} "${data.name}" on ${tenant}${exact ? `, ${exact} by exact name` : ''}.`
-      : `No solution named "${data.name}" on ${tenant}.` };
+      ? `${data.matches.length} ${data.matches.length === 1 ? 'solution matches' : 'solutions match'} ${asked} on ${tenant}${exact ? `, ${exact} by exact name` : ''}.`
+      : `No solution ${data.name ? `named "${data.name}"` : 'found'}${owner ? ` built by "${owner}"` : ''} on ${tenant}.` };
   }
   if (command === 'handoff') {
     const tenant = tenantFrom(flags);
@@ -435,18 +496,31 @@ export async function run(command, args, flags, ctx) {
     // only discovered when a PDF read fails mid-task. Never folded into
     // checkTenantStorage itself, which stays tenant-record-existence only.
     const localTools = { pdf: pdfToolsPresence(), bun: bunPresence() };
+    // The identity read teaches knownEnvironment the tenant's environment. It runs
+    // alongside the storage check and never throws, so neither waits on the other.
+    const identityRead = fetchUserIdentity(host);
+    // The environment the tenant names itself, or null when it did not answer, and
+    // whether it is a UAT one (`uat`, or `uat-` and a region, any case): setup
+    // offers the auto-mode "UAT test tenant" line only when `isUat` is true.
+    const environmentAfterIdentity = async () => {
+      await identityRead;
+      const environment = knownEnvironment(host) || null;
+      return { environment, isUat: environment === null ? null : /^uat(?:[-\d]|$)/u.test(environment.trim().toLowerCase()) };
+    };
     let result;
     try { result = await checkTenantStorage(serviceFor(host, { retry: withRetry, sessionId: ctx.sessionId, home: canonicalCwd(ctx.cwd) })); }
     catch (error) {
-      if (error?.code === 'AUTH_EXPIRED' || !error?.code) throw error;
+      if (['AUTH_EXPIRED', 'SIGN_IN_READ_FAILED'].includes(error?.code) || !error?.code) throw error;
+      const tenantEnvironment = await environmentAfterIdentity();
       // An unreachable probe decides nothing: keep the last answer, or the platform default.
       const fallback = previous ?? { storage: 'platform', missing: [], checkedAt: null };
-      return { data: { ...fallback, checked: [], checkError: { code: error.code, message: error.message }, signInRegistered: registerThisSignIn(), localTools },
-        message: error.code === 'PERMISSION_REQUIRED' ? error.message
+      return { data: { ...fallback, checked: [], checkError: { code: error.code, message: error.message }, signInRegistered: registerThisSignIn(), localTools, ...tenantEnvironment },
+        message: ['PERMISSION_REQUIRED', 'MODULE_DISABLED'].includes(error.code) ? error.message
           : `Could not check ${host} for solution records; continuing with ${fallback.storage} storage.` };
     }
+    const tenantEnvironment = await environmentAfterIdentity();
     writeConfig({ tenantStorage: { [host]: { storage: result.storage, missing: result.missing, checkedAt: result.checkedAt } } });
-    return { data: { ...result, signInRegistered: registerThisSignIn(), localTools }, message: result.storage === 'local'
+    return { data: { ...result, signInRegistered: registerThisSignIn(), localTools, ...tenantEnvironment }, message: result.storage === 'local'
       ? `${host} has no solution records (${result.missing.join(', ')} missing); UnifyApps Headless keeps solution files in this folder.`
       : `${host} holds solution records.` };
   }
@@ -491,9 +565,11 @@ export async function run(command, args, flags, ctx) {
     // `--created`: setup made the record a moment ago through the `create_solution`
     // tool and opens it here, so the table says Created and the tag is checked.
     // `--workspace` with it names the workspace that create was asked for.
-    const expectedWorkspace = flags.created && flags.workspace !== undefined ? await workspaceFrom(tenant, flags) : null;
+    if (flags.workspace !== undefined && !flags.created) throw new UaError('USAGE', '--workspace goes with --created: an existing solution brings its own workspace.');
+    const storage = storageFor(tenant, id, flags);
+    const expectedWorkspace = flags.created && flags.workspace !== undefined ? await workspaceFrom(tenant, flags, storage) : null;
     const result = await open(tenant, id, { ...ctx, service: undefined },
-      { overrideFolder: !!flags['override-folder'], storage: storageFor(tenant, id, flags), created: Boolean(flags.created), expectedWorkspace, ...openingRequestFrom(flags.request) });
+      { overrideFolder: !!flags['override-folder'], storage, created: Boolean(flags.created), expectedWorkspace, ...openingRequestFrom(flags.request) });
     consumeHandoff(ctx.cwd, handoff);
     return result;
   }
@@ -510,35 +586,44 @@ export async function run(command, args, flags, ctx) {
     // the tool, with exactly these arguments (the tool adds the `UnifyApps Headless` tag itself),
     // or this command without `--prepare` for a tenant whose solutions live in the
     // folder, where no tool can write.
-    // The workspace the solution is made in. `create_solution` takes it as
-    // `workspaceId`, and goes through the same NEBULA_MCP_TOOLS check as every
+    // The tenant workspace the solution is made in. `create_solution` takes it as
+    // `workspaceId` and goes through the same NEBULA_MCP_TOOLS check as every
     // other create; the direct create below is never checked for that permission.
-    const workspace = await workspaceFrom(tenant, flags);
+    const workspace = await workspaceFrom(tenant, flags, storage);
     if (flags.prepare) {
-      const via = storage === 'local' ? 'cli' : 'tool';
+      // `create_solution` has no tenant argument: the bridge decides where it goes
+      // from this folder and session. So when that tenant is not the one asked for
+      // — a chat moved to another folder, or a sign-in that has since expired, can
+      // leave the bridge on the tenant this folder was set up for — setup is sent
+      // to the CLI create instead, which makes the record on `--tenant` itself.
+      const bridgeTenant = ctx.sessionId ? bridgeTenantFor(ctx.cwd, ctx.sessionId, null) : null;
+      const mismatch = storage !== 'local' && bridgeTenant !== null && bridgeTenant !== tenant;
+      const via = storage === 'local' || mismatch ? 'cli' : 'tool';
       const throughTool = via === 'tool';
       const toolArguments = workspace.global ? { name } : { name, workspaceId: workspace.id };
-      return { data: { prepared: true, via, storage, name, sameName, workspace,
+      return { data: { prepared: true, via, storage, name, sameName, workspace, ...(mismatch ? { bridgeTenant } : {}),
         ...(throughTool ? { tool: { server: 'solution', name: 'create_solution', arguments: toolArguments } } : {}) },
-      message: !throughTool ? `Ready to create "${name}" in this folder.`
-        : workspace.global ? `Ready to create "${name}" on ${tenant} through create_solution.`
-          : `Ready to create "${name}" on ${tenant} in the ${workspace.name} workspace through create_solution.` };
+      message: mismatch ? `Ready to create "${name}" on ${tenant} in this folder: the tenant tools here answer for ${bridgeTenant}, so this one goes through the CLI.`
+        : !throughTool ? `Ready to create "${name}" in this folder.`
+          : workspace.global ? `Ready to create "${name}" on ${tenant} through create_solution.`
+            : `Ready to create "${name}" on ${tenant} in the ${workspace.name} workspace through create_solution.` };
     }
     const service = folderService(tenant, storage, ctx.cwd, ctx.sessionId);
     let record;
-    // Through the entity API itself: this create is the fallback for a tenant without `create_solution` and the local store's own.
-    try { record = await service.create('e_solution', { name, description: '', memory: renderMemory({}) }, { tags: [SOLUTION_TAG], direct: true, workspaceId: workspace.id }); }
+    // Through the entity API itself: this create is the fallback for a tenant without `create_solution`, and the local store's own.
+    // A workspace rides on the request as its header; Global sends none.
+    try { record = await service.create('e_solution', { name, description: '', memory: renderMemory({}) }, { tags: [SOLUTION_TAG], direct: true, ...(workspace.global ? {} : { workspaceId: workspace.id }) }); }
     catch (error) {
       // A tenant that answers but cannot create the record can still keep this solution in the folder.
       if (storage === 'platform' && error?.code === 'PLATFORM_UNREACHABLE' && error.status >= 500) error.details = { ...error.details, localFallback: true };
       throw error;
     }
     // A 200 is a claim about the call, not about where the record landed: a
-    // workspace that did not take refuses here, while the only thing made is one
-    // empty solution record, rather than after a folder has been built on it.
+    // workspace that did not take is refused here, while the only thing made is
+    // one empty solution record, rather than after a folder is built on it.
     if (storage !== 'local' && !workspace.global && String(record.projectId ?? '') !== workspace.id) {
-      throw new UaError('WORKSPACE_MISMATCH', undefined, { asset: `The new solution "${name}"`,
-        assetWorkspace: record.projectId ? `workspace ${record.projectId}` : GLOBAL_WORKSPACE_NAME, solutionWorkspace: workspace.name });
+      throw new UaError('WORKSPACE_MISMATCH', { asset: `The new solution "${name}"`,
+        assetWorkspace: isGlobalWorkspace(record.projectId) ? GLOBAL_WORKSPACE_NAME : `workspace ${record.projectId}`, solutionWorkspace: workspace.name });
     }
     pinHandoff(ctx.cwd, record.id);
     const result = await open(tenant, record.id, { ...ctx, service }, { overrideFolder: !!flags['override-folder'], storage, created: true, ...openingRequestFrom(flags.request) });
@@ -585,8 +670,8 @@ export async function run(command, args, flags, ctx) {
       if (reason) { resumable = { planId: plan.planId, title: plan.title, status: plan.status, reason, mode: plan.mode ?? 'zen', specId: plan.specId, counts: taskCounts(plan.tasks) }; break; }
     }
     // The workspace decides where every build lands and which items may be
-    // changed at all, so it sits beside the tenant rather than behind its own
-    // command. A folder from before workspaces were asked for reads as Global.
+    // changed at all, so it sits beside the tenant. A folder from before
+    // workspaces were asked for reads as Global.
     const workspace = ctx.state.storage === 'local' ? { ...GLOBAL_WORKSPACE } : workspaceOf(ctx.state);
     return { data: { app: claudeApp(), tenant: ctx.state.tenant ?? null, workspace, environment: ctx.state.environment ?? null, mode: ctx.state.mode ?? null, execution: ctx.state.execution ?? null, storage: ctx.state.storage ?? 'platform', openingRequest: ctx.state.openingRequest ?? null, ...(ctx.state.openingRequestTruncated ? { openingRequestTruncated: true } : {}), solution: { id: record.id, name: p.name, description: p.description, status: p.status ?? null, linkedEntities: solutionLinks(record, readRecords(ctx.home, 'asset')), linkedAssets: linkedAssetRefs(readRecords(ctx.home, 'asset')) },
       memory: { ...memory, lines }, features, prds, plans: plans.map(({ owner, runner, tasks, runningAt, endedAt, ...index }) => index), sessionPlanIds: Array.isArray(ctx.state.planIds) ? ctx.state.planIds : [], resumable, otherSessions, memoryOverCap: lines > 500 },

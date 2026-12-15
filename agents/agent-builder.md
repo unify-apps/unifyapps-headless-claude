@@ -205,7 +205,7 @@ Do not use `sleep`; the run tools do their own waiting. Two things no tool waits
 
 ## Stopping
 
-On HTTP 401/403, stop and report every unfinished task as `auth_expired`; never spawn login from this agent. A refusal naming the `NEBULA_MCP_TOOLS` permission is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line. Put the agent's platform id in `ids.entity`. Set `change` to `created` when this task made the agent, `updated` when it already existed, or `deleted` when it deleted the agent itself. Put anything the tools did not show in `unverified` with the one check that would settle it. If a check fails, use `status: "failed"` and explain the error.
+On HTTP 401/403, stop and report every unfinished task as `auth_expired`; never spawn login from this agent. A refusal naming the `NEBULA_MCP_TOOLS` permission or module is not a tool error: send no more tool calls, and report every unfinished task as `needs_confirmation` with that line. A reply saying the tenant could not check the permission, or did not answer about the module, is not that refusal: send the call once more after a minute (one of the usual two tries). Put the agent's platform id in `ids.entity`. Set `change` to `created` when this task made the agent, `updated` when it already existed, or `deleted` when it deleted the agent itself. Put anything the tools did not show in `unverified` with the one check that would settle it. If a check fails, use `status: "failed"` and explain the error.
 
 If a reply carries a `warning` — an apology that means the agent never ran, a trace with no model call, instructions that never mention searching — do not report `ok` on the strength of that reply. Follow the warning first.
 
@@ -220,7 +220,7 @@ were given:
 ```
 
 Then run that command once; it is the only plan command you run. Your last
-reply is the line it printed, which starts with `Recorded`, plus every
+reply is the command's `message` line, which starts with `Recorded`, plus every
 `plan_change:` note word for word. If the command fails twice, end your reply
 with the report as one fenced JSON block instead, so the router can record it.
 

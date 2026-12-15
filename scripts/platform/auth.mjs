@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
-import { normalizeTenant } from '../lib/contracts.mjs';
+import { UaError, normalizeTenant } from '../lib/contracts.mjs';
 import { defaultTenantMcpUrl } from '../lib/mcp-url.mjs';
 import { cookieStore, writePrivateFile } from './secret-store.mjs';
 
@@ -33,14 +33,21 @@ function readCookieFile(host) {
 // Falls back to the file when the store has nothing: that is where a session
 // saved before the store existed lives, and where persistCookie leaves one
 // when the store refused it. A valid file is moved into the store on the way.
+// Undefined means nothing is saved. A store that could not be read throws
+// SIGN_IN_READ_FAILED unless the file holds the sign-in, because a slow store
+// on a busy machine is not a sign-out.
 export function readCookie(host) {
   const tenant = normalizeTenant(host);
   const store = cookieStore(COOKIE_DIR);
-  const stored = store?.read(storeKey(tenant));
+  let stored, readFailure;
+  try { stored = store?.read(storeKey(tenant)); }
+  catch (error) { if (error?.code !== 'SIGN_IN_READ_FAILED') throw error; readFailure = error; }
   if (stored) return stored;
   const legacy = readCookieFile(tenant);
-  if (!legacy || !COOKIE_VALUE.test(legacy)) return undefined;
-  if (store && store.write(storeKey(tenant), legacy)) rmSync(cookieFileFor(tenant), { force: true });
+  const valid = legacy && COOKIE_VALUE.test(legacy);
+  if (readFailure && !valid) throw new UaError('SIGN_IN_READ_FAILED', { ...readFailure.details, host: tenant });
+  if (!valid) return undefined;
+  if (!readFailure && store && store.write(storeKey(tenant), legacy)) rmSync(cookieFileFor(tenant), { force: true });
   return legacy;
 }
 
@@ -128,7 +135,12 @@ export function readExtraCookies(host) {
     const saved = JSON.parse(readFileSync(file, 'utf8'));
     const text = typeof saved.cookies === 'string' ? saved.cookies : cookieStore(COOKIE_DIR)?.read(extraStoreKey(tenant));
     cookies = parseExtraCookies(text).cookies;
-  } catch { cookies = []; }
+  } catch (error) {
+    // Sent without them, the request is refused at the front door and reads as
+    // a sign-out. Nothing is remembered, so the next request asks again.
+    if (error?.code === 'SIGN_IN_READ_FAILED') throw new UaError('SIGN_IN_READ_FAILED', { ...error.details, host: tenant });
+    cookies = [];
+  }
   extraCache.set(tenant, { stamp, cookies });
   return cookies;
 }

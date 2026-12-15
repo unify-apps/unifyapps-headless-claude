@@ -1,0 +1,196 @@
+{
+  "loop": "object-build-loop",
+  "about": "The steps of one object piece of a build run, in the loop-kit contract. The front door (build-loop) does the routing, the questions, the test-record cleanup and the run's finish; this loop reads the object and drafts its tasks before its approve, then builds it through fde-agent in its own plan and proves it. After a move, the automations, pages and code apps that use the old object are repointed by tasks of this piece's own plan; so is a big load through a batch-load automation task.",
+  "builds": ["object", "user"],
+  "goesFirst": true,
+  "builtBy": ["build"],
+  "dataChecks": true,
+  "ways": {
+    "model": "create an object, or add, retype or remove its fields, picklists or indexes",
+    "rows": "load a CSV, Excel or JSON file, add test records, or fix wrong or duplicate rows, in an object that exists or one made for them",
+    "move": "replace an old object with a new one: every automation, page and code app that uses the old one is repointed by a task of this piece's own plan",
+    "user-value": "a value on a user's own record, such as \"assign the partner id to my user\""
+  },
+  "nodes": [
+    {
+      "id": "start",
+      "does": "the run folder, the solution and health, as the front door's start did them",
+      "group": "shared",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": ["scope"]
+    },
+    {
+      "id": "scope",
+      "does": "the piece the front door wrote: which way in, which object, and a run-or-skip call for each optional step no fact decides",
+      "group": "shared",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": ["snapshot", "draft"]
+    },
+    {
+      "id": "snapshot",
+      "does": "each object the ask names, read live: O snapshot saves its fields, types, picklists, indexes, settings and row count in RUN/objects-before/, then 20 sample rows; for a move, the old and the new object side by side",
+      "howto": "nodes/snapshot.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "background",
+      "ways": ["model", "rows", "move"],
+      "required": { "model": false, "rows": false, "move": true },
+      "decide": { "skip": "new" },
+      "next": ["file"]
+    },
+    {
+      "id": "file",
+      "does": "the attached CSV, Excel or JSON source read by O file: columns, row count, repeated and empty columns, the likely key, and against an object the columns with no field and the values that do not fit",
+      "howto": "nodes/file.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "background",
+      "ways": ["model", "rows"],
+      "required": false,
+      "runWhen": "Run when the ask attaches or links a CSV, Excel or JSON file whose rows load into the object or shape its fields; skip when no file came with the ask.",
+      "next": ["design"]
+    },
+    {
+      "id": "design",
+      "does": "the new object or the field change designed with ua:object-schema-designer (keys, required, unique, picklists, indexes), so the yes names only fields the platform keeps as written",
+      "howto": "nodes/design.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "background",
+      "ways": ["model", "rows", "move"],
+      "required": false,
+      "decide": { "run": "checks" },
+      "runWhen": "Run when the piece makes a new object, a move's new object included, or adds, retypes or removes fields; skip when rows go into an object that stays as it is.",
+      "next": ["uses"]
+    },
+    {
+      "id": "uses",
+      "does": "Find what uses it: O dependents writes RUN/dependents.json and .md, one row per automation, page or code app that reads or writes the object, with a Not checked list; the yes shows it as the object's Used by line",
+      "howto": "nodes/uses.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "background",
+      "ways": ["model", "rows", "move"],
+      "required": { "model": false, "rows": true, "move": true },
+      "decide": { "skip": "new" },
+      "next": ["plan", "draft"]
+    },
+    {
+      "id": "plan",
+      "does": "this piece's draft tasks in R/<piece>/tasks.json (an object task per object, a record task when the row writes take under 10 calls, a governance task for a user's value) and its brief for the yes; a move writes move.json; a big load is a batch automation piece the front door adds, and 1 million rows or more gets the person's own load steps",
+      "howto": "nodes/plan.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "run": "checks" },
+      "next": ["approve"]
+    },
+    {
+      "id": "draft",
+      "does": "with checks off, this piece's short tasks and spec drafted at once from the brief and the reads, in place of design and plan: an object task per object with its fixed id and every field, key and picklist by name, which the other pieces' drafts read, a record or governance task when rows or a user's value change, and a move's repoints",
+      "howto": "nodes/draft.md",
+      "group": "work",
+      "phase": "before-yes",
+      "runs": "foreground",
+      "required": false,
+      "decide": { "skip": "checks" },
+      "next": ["approve"]
+    },
+    {
+      "id": "approve",
+      "does": "the front door's approve for this piece: its own plan saved and started, with each changed object's Used by line from uses said, and the data rule the reads could not settle asked; no second yes per object",
+      "group": "shared",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": ["build"]
+    },
+    {
+      "id": "build",
+      "does": "every task of this piece's own plan, sent to its builders through the steps command's --release, and each object read back live",
+      "howto": "nodes/build.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": true,
+      "skip": "the piece has no task: the person loads 1 million rows or more themselves into an object that does not change",
+      "next": ["deletes"]
+    },
+    {
+      "id": "deletes",
+      "does": "the deletes the job needs (a field, rows, an object): a dry run for each count, then one question that quotes every CONFIRM_REQUIRED line exactly, then each id read back as gone",
+      "howto": "nodes/deletes.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "ways": ["model", "rows", "move"],
+      "required": false,
+      "runWhen": "Run when the job removes a field, rows or an object; skip when nothing is deleted.",
+      "next": ["prove"]
+    },
+    {
+      "id": "prove",
+      "check": true, "does": "each item proven live: an object by O diff (no change the plan did not name), rows by O compare against the file or the plan's list by key, or O count for a rule, a user's value by reading the user back",
+      "howto": "nodes/prove.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": true,
+      "skip": "the piece's build was skipped, so nothing was built to prove",
+      "next": ["rescan"]
+    },
+    {
+      "id": "rescan",
+      "check": true, "does": "after a move, once this piece's repoint tasks are done, O dependents --after on the old object finds no reader or writer outside the excluded and not-checked lists",
+      "howto": "nodes/rescan.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "ways": ["move"],
+      "required": true,
+      "next": ["finish"]
+    },
+    {
+      "id": "fix",
+      "does": "one fix task on this piece's own plan (ua plan revise), sent to the builder that built the item, inside the check step that found the issues, then that check runs again",
+      "howto": "nodes/fix.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "background",
+      "required": false,
+      "onFail": true,
+      "next": ["prove"]
+    },
+    {
+      "id": "escalate",
+      "does": "one question for every issue that used its fix rounds or is owned outside the run: accept, park, one more round, or stop",
+      "howto": "nodes/escalate.md",
+      "group": "work",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": false,
+      "onFail": true,
+      "next": ["fix", "finish"]
+    },
+    {
+      "id": "finish",
+      "does": "this piece's summary lines; the front door finishes the run",
+      "howto": "nodes/finish.md",
+      "group": "shared",
+      "own": "writes this piece's lines for the closing summary and the object report (O report: report.xlsx, report.md, other-tenant.md)",
+      "phase": "after-yes",
+      "runs": "foreground",
+      "required": true,
+      "next": []
+    }
+  ],
+  "back": [
+    { "from": "prove", "to": "fix", "limit": 2, "per": "issue" },
+    { "from": "rescan", "to": "fix", "limit": 2, "per": "issue" }
+  ]
+}

@@ -135,7 +135,7 @@ round's questions to the person.
 
 ## The App plan part
 
-Written by the [app-plan stage](../../../skills/native-loops/loop-orchestrator/references/stages/app-plan.md):
+Written by the [app-plan step](../nodes/app-plan.md):
 
 ```markdown
 ## Data model

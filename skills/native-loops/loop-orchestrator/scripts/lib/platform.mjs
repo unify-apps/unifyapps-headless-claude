@@ -7,7 +7,7 @@ import { LoopsError, EXIT, missing, usage } from './output.mjs';
 
 export const PLATFORMS = Object.freeze(['MOBILE', 'WEB']);
 // A no-code app's pages are block config the builders write; a code app (manifest.mode `code`)
-// is a React app whose source Code Builder keeps in git, built by the code app agent.
+// is a React web app or Expo phone app whose source Code Builder keeps in git, built by the code app agent.
 export const KINDS = Object.freeze(['no-code', 'code']);
 
 /** Pure: a manifest type → 'MOBILE', 'WEB' or null (any other type, or none). */

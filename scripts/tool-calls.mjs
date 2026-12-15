@@ -23,7 +23,7 @@ import { pathToFileURL } from 'node:url';
 import { bridgeContext, createBridge } from './mcp-bridge.mjs';
 
 export const SERVERS = Object.freeze(['application-builder', 'object', 'automation-code', 'agent-builder',
-  'evaluation', 'connection', 'solution', 'app-testing', 'api-gateway', 'connectors-sdk']);
+  'evaluation', 'connection', 'solution', 'solution-builder', 'app-testing', 'api-gateway', 'connectors-sdk', 'code-builder']);
 // 4 calls at a time: about 4x faster than one by one, and gentle on the tenant.
 export const AT_ONCE = 4;
 

@@ -3,7 +3,7 @@
 import { readFileSync, openSync, readSync, closeSync, existsSync, copyFileSync, mkdirSync, rmSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const VENDOR_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../vendor/pngjs');
@@ -31,7 +31,7 @@ let pngjsPromise;
 export function loadPngjs() {
   pngjsPromise ??= (async () => {
     if (!existsSync(path.join(VENDOR_DIR, 'package.json')) && !existsSync(path.join(VENDOR_DIR, 'index.js'))) return null;
-    try { const mod = await import(path.join(VENDOR_DIR, existsSync(path.join(VENDOR_DIR, 'index.js')) ? 'index.js' : 'lib/png.js')); return mod.PNG ?? mod.default?.PNG ?? null; } catch { return null; }
+    try { const mod = await import(pathToFileURL(path.join(VENDOR_DIR, existsSync(path.join(VENDOR_DIR, 'index.js')) ? 'index.js' : 'lib/png.js')).href); return mod.PNG ?? mod.default?.PNG ?? null; } catch { return null; }
   })();
   return pngjsPromise;
 }

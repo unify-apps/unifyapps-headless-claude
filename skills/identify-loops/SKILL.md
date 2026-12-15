@@ -43,7 +43,7 @@ that says each step worked.
 Drop a candidate when a `/ua:` loop already does it. Name that loop instead,
 with any rule the person's version holds that it lacks. The `/ua:` loops are
 the ones whose names end in `-loop` in the `/` menu. Drop it too when a
-skill on this solution already does it: Glob `.claude/skills/*/SKILL.md` and
+skill on this solution already does it: Glob `.claude/skills/*/SKILL.md` (`.unifyapps/skills/*/SKILL.md` in the UnifyApps app) and
 read their descriptions.
 
 When nothing qualifies, say so in one line, with the closest thing you saw
@@ -55,7 +55,7 @@ For each candidate, in chat:
 
 - **Name**: lowercase words joined by hyphens, ending in `-loop`. Not the
   name of a `/ua:` command, and not the name of a skill already in
-  `.claude/skills/`.
+  `.claude/skills/` (`.unifyapps/skills/` in the UnifyApps app).
 - **What it repeats**: one sentence, and the evidence: which session, which
   turns.
 - **Trigger and inputs**: what the person types, what the loop asks for.
@@ -77,7 +77,7 @@ again.
 
 For each one picked, write the folder at
 `$TMPDIR/identify-loops/<session id>/<name>/`, never in this folder's
-`.claude/skills/`: a solution refresh rewrites that folder.
+`.claude/skills/` (`.unifyapps/skills/` in the UnifyApps app): a solution refresh rewrites that folder.
 
 Follow [the loop template](references/loop-template.md). Then check:
 
@@ -109,7 +109,7 @@ solution, maybe someone else's. Ask the person whether to replace it. On a
 yes, run again with `--replace`. Otherwise rename the loop and publish it
 under the new name.
 
-Then `N solution refresh`, so the loop is in `.claude/skills/` here. Tell
+Then `N solution refresh`, so the loop is in `.claude/skills/` here (`.unifyapps/skills/` in the UnifyApps app). Tell
 the person to type `/<name>`. If Claude Code does not list it yet, start a
 new session or `/resume` this one. Everyone else on the solution gets it on
 their next `/ua:setup` or refresh.

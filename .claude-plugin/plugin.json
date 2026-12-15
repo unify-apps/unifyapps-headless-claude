@@ -1,6 +1,6 @@
 {
   "name": "ua",
-  "version": "0.0.14",
+  "version": "0.1.0",
   "description": "Build UnifyApps solutions from chat: apps, pages, objects, automations and AI agents, each one read back from the platform before it is called done.",
   "author": {
     "name": "UnifyApps Frontend"
@@ -101,6 +101,20 @@
       "args": [
         "${CLAUDE_PLUGIN_ROOT}/scripts/mcp-bridge.mjs",
         "/mcp/context-graph"
+      ]
+    },
+    "data-pipeline": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/scripts/mcp-bridge.mjs",
+        "/mcp/data-pipeline"
+      ]
+    },
+    "solution-builder": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/scripts/mcp-bridge.mjs",
+        "/mcp/solution-builder"
       ]
     },
     "playwright": {

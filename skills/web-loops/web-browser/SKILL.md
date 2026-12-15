@@ -116,6 +116,15 @@ each rule measures, its severity and what it cannot see are in
 [checks](references/checks.md). `capacity.mjs` says how many browsers this
 laptop runs at once.
 
+`measure-blocks.mjs` is not a check: it answers questions about named parts
+(boxes, computed styles, parents, gaps, the rule that wins, CSS variables,
+`::before`, text lines, a screenshot), can reach a state first and can try draft
+CSS before and after. A test runner uses it to explain an issue; a builder
+uses it before and after a CSS write, or `preview_page_draft` instead when
+its tools have it and no hover, focus or typed state is needed. Its `--help`
+and app-verify's [browser walk](../../app-verify/references/browser-walk.md)
+§ Your browser say how.
+
 The checks only read: they hover, press Tab and Escape, and resize; they
 never click, type or submit. A WEB run clicks only in
 [web-profile](../web-profile/SKILL.md)'s `step`, on seeded test data, in

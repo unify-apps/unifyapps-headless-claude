@@ -1,6 +1,6 @@
 # The PRD of an automation
 
-The shape every `/ua:automation-scope-loop` run writes, for one automation or
+The shape every `ua:automation-scope-loop` run writes, for one automation or
 a set that works together. Every section appears; one with nothing yet says
 `Open` and names who answers it. Requirements are numbered `R<n>`, their
 acceptance lines `A<n>.<m>`; the build loop proves each line with a test run,

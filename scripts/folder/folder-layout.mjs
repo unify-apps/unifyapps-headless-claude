@@ -204,13 +204,14 @@ function clearEntityCache(folderPath) {
   }
   const manifests = path.join(folderPath, 'entity-manifests');
   removeMatching(path.join(manifests, 'interfaces'), name => MANIFEST_FILE.test(name));
+  removeMatching(path.join(manifests, 'packages'), name => MANIFEST_FILE.test(name));
   for (const markers of ['interface-dirty', 'entity-dirty']) {
     for (const folder of foldersIn(path.join(manifests, markers))) {
       removeMatching(folder, name => MARKER_FILE.test(name));
       removeIfEmpty(folder);
     }
   }
-  for (const folder of ['interfaces', 'interface-dirty', 'entity-dirty']) removeIfEmpty(path.join(manifests, folder));
+  for (const folder of ['interfaces', 'packages', 'interface-dirty', 'entity-dirty']) removeIfEmpty(path.join(manifests, folder));
   removeIfEmpty(manifests);
 }
 

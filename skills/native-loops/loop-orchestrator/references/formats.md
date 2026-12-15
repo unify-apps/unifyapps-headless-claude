@@ -8,6 +8,7 @@
 - Cause: the layer an issue lives in
 - Issue log (`issues/<check>-<group>.md`)
 - Retest file (`issues/retest-<job>-<n>.md`)
+- Sweep file (`issues/sweep-<job>-<n>.md`)
 - Fix report of a job (`jobs/<job>/fixes-<n>.md`)
 - Check result (`accept/<feature>/<n>/run-<k>/result.md`)
 - Test runner reply
@@ -33,11 +34,12 @@ Every finding in these files is also an evidence row ([rules](rules.md)
 | --- | --- | --- |
 | `scope.json` | the orchestrator (`loops impact`) | every stage |
 | `issues/<check>-<group>.md` | an audit check agent | the orchestrator (merge, split), fix jobs |
-| `issues/reproduce-1.md`, `repro/<issue id>/` (`steps.md`, the argent flow, shots, calls) | the reproduce stage | the orchestrator, fix jobs, a `replay` test runner |
+| `issues/reproduce-1.md`, `repro/<issue id>/` (`steps.md`, the argent flow, shots, calls) | the reproduce stage; the sweep stage writes a match's copied `repro/<match id>/steps.md` | the orchestrator, fix jobs, a `replay` test runner |
 | `issues/merged.md` | `loops issues merge` (one log; the same issue in two logs kept once; one id on two different issues refused, `ISSUE_ID_COLLISION`) | the orchestrator |
 | `jobs/jobs.json`, `jobs/issues-<job>.md` | `loops issues split` (jobs by page; the app shell, each shared module or card and each automation in a job of its own) | the orchestrator, fix jobs |
 | `jobs/<job>/fixes-<n>.md` | a fix or build job | the orchestrator, the test runner |
 | `issues/retest-<job>-<n>.md` | a test runner (a `retest` or a `replay`) | the orchestrator, the job's next attempt |
+| `issues/sweep-<job>-<n>.md` | the [sweep stage](stages/sweep.md), after a job's retest passed | the orchestrator, the job's next attempt, `loops run finish` |
 | `web/<pageId>/<kind>-<request id>/`, `visual/<pageId>/pass-<n>/<width>/`, `perf/<pageId>/` | a WEB test runner (an `interaction`, `a11y` or `responsive` check; a visual check per width; web-profile) | the orchestrator, the job's next attempt |
 | `accept/<feature>/<n>/steps.md` | the feature stage, one per acceptance line, in the reproduce stage's steps format with its `Effects:` and `Watch:` blocks | an `acceptance` or `realtime` test runner |
 | `accept/<feature>/<n>/run-<k>/` (`result.md`, `steps.json`, shots) | a test runner (an `acceptance` or a `realtime` check) | the orchestrator, the plan's fix task |
@@ -78,11 +80,11 @@ the same issue in `findings.json`.
 
 | Column | JSON key | Holds |
 | --- | --- | --- |
-| `id` | `id` | `<P><g>-<nn>`: the check code and the group number, then a two-digit number (`PR2-03`); `P` is `UI`, `PR` (touch feedback, or interaction on WEB), `PF` (perf), `SC` (security), `DA` (data), `LG` (logic), `AY` (a11y, WEB), `RS` (responsive, WEB), `TR` (triage), `RP` (an issue the person reported, from the reproduce stage), `TA` (test-author failure tickets). Never reused, never renumbered. A problem a retest finds is `<P><g>-R<nn>`. |
+| `id` | `id` | `<P><g>-<nn>`: the check code and the group number, then a two-digit number (`PR2-03`); `P` is `UI`, `PR` (touch feedback, or interaction on WEB), `PF` (perf), `SC` (security), `DA` (data), `LG` (logic), `AY` (a11y, WEB), `RS` (responsive, WEB), `TR` (triage), `RP` (an issue the person reported, from the reproduce stage), `TA` (test-author failure tickets), `SW` (a match the sweep found: the same fault as a fixed issue, elsewhere). Never reused, never renumbered. A problem a retest finds is `<P><g>-R<nn>`. |
 | `page (name · id)` | `page` | `<Page> · <pageId>`, or `app shell` for an issue that holds on every page |
 | `region / element` | `region` | the region or element: block display name and `b_…` id when known; a data source, variable, function or automation by name and id |
-| `check` | `check` | the check that found it (`reproduce` for a reported issue) |
-| `rule` | `rule` | the rule it breaks: a rulebook id (`U1`, `X2`, `P3`), a house rule (`H1`), a security rule (`S2`), a trap (`D04`, `A04`), a prune check, a design spec value; `—` for a design gap with no rule |
+| `check` | `check` | the check that found it (`reproduce` for a reported issue, `sweep` for a match the sweep found) |
+| `rule` | `rule` | the rule it breaks: a rulebook id (`U1`, `X2`, `P3`), a house rule (`H1`), a security rule (`S2`), a trap (`D04`, `A04`), a prune check, a design spec value; `same as <issue id>` for a sweep's match; `—` for a design gap with no rule |
 | `severity` | `severity` | `critical` (the person cannot finish the task: a crash, a dead main action, another user's data) · `major` (clearly wrong: off the design, a rulebook `blocking` finding, a slow step over its threshold) · `minor` (within 4 pt, a rulebook `advisory` finding) |
 | `kind` | `kind` | `layout · spacing · typography · colour · component · state · navigation · touch-feedback · interaction · crash · data · identity · performance · logic · bundle · platform-limit`. `bundle`: the JS bundle on the device errs app-wide (a LogBox text, a renderer crash), not a page issue. `platform-limit`: no setting can do it; say why. |
 | `expected` | `expected` | the design reference and value, or the rule's words |
@@ -92,9 +94,9 @@ the same issue in `findings.json`.
 | `cause` (optional) | `cause` | the layer the issue lives in (§ Cause): `config` · `event` · `data source` · `state` · `automation` · `object` · `agent` · `access` · `platform` · `environment` |
 | `owner` | `owner` | `page` · `module:<id>` · `card:<pageId>` · `automation:<id>` · `agent:<id>` · `object:<id>` · `platform` · `person` · `none` |
 | `device` | `device` | `config` (proven from config alone) · `queued:<kind>` (a device check waits in the queue) · `device` (measured on a simulator, or on WEB in a test runner's browser) · `run` (an issue with no screen, proven by automation test runs alone) |
-| `status` | `status` | `open` at audit; then `fixed` (job) · `verified` · `still open` · `regressed` · `new` · `platform-limit-confirmed` · `not retested (<why>)` · `accepted` · `escalated` · `stale-build (QA <build> < fix <version>)`: the ticket was tested on a build older than the fix, so it waits for a retest on the current build |
+| `status` | `status` | `open` at audit; then `fixed` (job) · `verified` · `still open` · `regressed` · `new` · `platform-limit-confirmed` · `not retested (<why>)` · `accepted` · `escalated` · `stale-build (QA <build> < fix <version>)`: the ticket was tested on a build older than the fix, so it waits for a retest on the current build · `parked (<why>)`: a sweep's match the run leaves, with its reason |
 | `attempt` | `attempt` | 0 at audit, one more per reopen; past `limits.maxAttempts` the issue goes to the person (the escalation question) |
-| `steps` (optional) | `steps` | the recorded test of a reproduced issue, which every fix of it is retested with (a `replay`): `flow:<argent flow name> · steps:<steps file in R>` on MOBILE, `steps:<steps file in R>` on WEB or when no flow was saved; empty or `—` for every other issue. `loops issues lint` refuses any other shape, a flow without its steps file and a path outside `R`, and warns when a `reproduce` issue that is not escalated has none |
+| `steps` (optional) | `steps` | the recorded test of a reproduced issue, or a sweep match's copy of its source's ([sweep](stages/sweep.md)), which every fix of it is retested with (a `replay`): `flow:<argent flow name> · steps:<steps file in R>` on MOBILE, `steps:<steps file in R>` on WEB or when no flow was saved; empty or `—` for every other issue. `loops issues lint` refuses any other shape, a flow without its steps file and a path outside `R`, and warns when a `reproduce` issue that is not escalated has none |
 
 An issue on a shared module or card names the module in `owner`, and the
 pages it shows on in `page` (`Home, Leave · module <id>`): it is fixed once,
@@ -184,6 +186,27 @@ runner's `queue done --summary` line:
 ```
 verified a · still open b · regressed c · new d · not retested e
 ```
+
+## Sweep file (`issues/sweep-<job>-<n>.md`)
+
+Written by the [sweep stage](stages/sweep.md) once a job's retest passed,
+even when nothing matched. The header names what was swept and how; the table
+is the issue log's, one row per match:
+
+```
+# Sweep — <job> attempt <n>
+- Run: <run-id> · stage sweep · after issues/retest-<job>-<n>.md
+- Swept for: <the verified issue ids, comma-separated>
+- Searched: <issue id> · <the search> → <hits>, <matches>; <the next issue id> · …   (one line, one entry per issue)
+- Matches: fix (the sweep question said yes) | list only (the person chose it) | list only (no round asked the sweep question)
+```
+
+A match's `check` is `sweep`, its `rule` `same as <issue id>`, its `status`
+`open` until its retest closes it, or `parked (<why>)`. When its source has
+recorded steps, its `steps` cell is `steps:repro/<match id>/steps.md`: a copy
+of the source's steps file, written by the sweep and changed to the match's
+page, which its `replay` runs. `loops run finish`
+reads `- Swept for:` and every row.
 
 ## Fix report of a job (`jobs/<job>/fixes-<n>.md`)
 
@@ -296,31 +319,90 @@ personal data: "a real name", "a balance of N", never the value.
 The orchestrator's state. `loops run start` writes `board.json` first, with
 the goal, the platform, the scope and the limits, before anything else in the
 run folder; a run folder without one is a run that skipped its start, and
-`loops board --check` warns on it. The orchestrator rewrites `board.json` after
-every event; `loops board` renders `board.md` from it (`--html` also writes a
-self-contained `board.html`). A resumed run reads `board.json` first.
+`loops board --check` warns on it. A job gets onto the board, and changes state
+there, only through `loops run job-state --run <R> --job <job> --step "<what
+it just did>" --state <state> [--pages <a,b>] [--issues-open <n>]`: at dispatch
+and at every change of state (pages and issues open are kept when left out;
+request ids come from `loops queue add --job <job>`, at the moment a request is
+queued). Never write `jobs` by hand. A build
+run's jobs are its plans' tasks instead (§ The live count). `loops board` renders `board.md` from it (`--html` also
+writes a self-contained `board.html`). A resumed run reads `board.json` first.
 
 ```json
 { "goal": "fix", "platform": "MOBILE", "scope": "Home, Leave (+7 dependents)", "publish": "draft v52",
   "platformQueue": 1, "limits": {"agents": 10, "pool": 3, "maxAttempts": 4, "jobMinutes": 50},
-  "finished": false,
+  "session": "<session id>", "plans": ["<planId>"], "finished": false,
   "jobs": [
-    {"job": "Home & chat", "pages": ["Home", "Chat history"], "issuesOpen": 7, "state": "testing",
+    {"job": "job-1", "pages": ["Home", "Chat history"], "issuesOpen": 7, "state": "testing",
      "agent": "app-agent-home", "attempt": 2, "since": "10:42", "lastFile": "jobs/home/fixes-2.md", "requestIds": ["v_…"]},
-    {"job": "module header", "pages": ["(8 dependents)"], "issuesOpen": 1, "state": "queued for test",
+    {"job": "module-header", "pages": ["(8 dependents)"], "issuesOpen": 1, "state": "queued for test",
      "agent": "app-agent-header", "attempt": 1, "since": "10:40", "lastFile": "jobs/header/fixes-1.md", "requestIds": []}
   ] }
 ```
 
 `board.md` shows one row per job:
 `| job | pages | issues open | state | agent | attempt | since | last file |`.
-An audit group is a job named for its check and group (`audit touch-feedback · 2`).
+An audit group is a job named for its check and group (`audit-touch-feedback-2`).
+
+`session` is the session that ran `loops run start`: `ua plan finish` in
+that session refuses while this run is a build or fix run whose finish gate
+has not passed. `plans` holds the id of every plan the run ran, added by
+`loops run plan --run <R> --plan <id>` when the plan is approved (a fork adds
+its new id the same way). `finished` is set only by the finish gate,
+`loops run finish`, when it passes. It refuses until:
+
+- every job on the board is done or parked (§ The live count, below);
+- each page a plan built has a done `page-review` task and a done result for
+  each of its platform's checks (WEB: `interaction`, `a11y`, `responsive`;
+  MOBILE: `touch-feedback`), plus a `visual-check` when one was queued or the
+  design store has a spec for the page;
+- every issue a check wrote in its result folder's `issues.md` is closed by a
+  retest, or the person accepted that issue;
+- every request the run queued, or a retry of it, ended done (a failed capture
+  is only left off the sheets);
+- every job's newest `jobs/<job>/fixes-<n>.md` has its `issues/retest-<job>-<n>.md`;
+- every issue `loops issues split` gave a job, and every `repro/<issue id>/`,
+  has a newest row in an `issues/retest-*.md` that is `verified`,
+  `platform-limit-confirmed` or `accepted`;
+- a build run names its plan, and a fix run has a plan or a logged builder;
+- in a fix run, every `verified` issue is named on the `- Swept for:` line of a
+  sweep file written after the fix that passed, every sweep file lints, and
+  every match in one is verified by a retest or `parked (<why>)`.
 
 `state`: `waiting · auditing · reproducing · building · queued for test ·
 testing · reopened · platform · deploying · publish approval · object
 approval · passed · accepted · escalated`. `publish` is
-`draft v<N>`, `published v<M>` or `asked <time>`. The turn ends with the
-board's one-line summary whenever the run waits on agents or test runners.
+`draft v<N>`, `published v<M>` or `asked <time>`. A state not in this list
+makes every command that redraws the board fail, naming the job.
+
+### The live count
+
+`loops board`, `loops run job-state --state`, `ua plan report` and `plan
+revise` (for the run whose `plans` holds that plan) and `loops run finish` end their output with one
+table under the line `Live count (put it in chat as printed):` (never pipe or cut that output): how many jobs are in each
+column. Each state counts in one column (`LIVE_COLUMN_OF_STATE` in
+`scripts/lib/board.mjs`, which a test holds to this list):
+
+- `done`: `passed`, `accepted`
+- `in retest`: `queued for test`, `testing`
+- `parked`: `escalated`, `platform`
+- `left`: every other state; the publish and object approvals too, so they hold the finish
+
+A build run counts its plans' tasks, read with `plan get`, not `jobs`
+(`BOARD_STATE_OF_TASK_STATUS` in the same file, held to this list too):
+
+- task `done`: done
+- task `skipped`: parked (the person declined it, or a failed task it depends on holds it)
+- task `pending`, `running`, `failed`: left (a pending task still waiting on a task it depends on is not ready)
+
+`loops board --json` shows which jobs fell where. Under the table: one line per stage that started
+or stopped since the last count, `Time left:` once the run is 30 minutes old
+(at the pace of the jobs done so far, or unknown until the first is done), and `Next:` (start the next batch,
+wait, or `loops run finish`; a build run waits while device checks are still
+queued or running, since they are not plan tasks; when a builder ran and nothing is counted, what is
+missing, which `loops run finish` refuses too). A count is logged as a `board.count` event only
+when a job moved column, so the stage lines add up until then. The closing summary
+of `loops run finish` prints the same table from the same jobs.
 
 ## Job state (`jobs/<job>/state.json`)
 

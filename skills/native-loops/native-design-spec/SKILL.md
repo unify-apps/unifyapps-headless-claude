@@ -25,4 +25,4 @@ Figma capture goes through the `ua:design-capture` agent: it calls the Figma too
 
 Scripts: `store.mjs` (the design store), `board.mjs` (a run's board and the Figma cache), `exports.mjs` (the person's Figma exports), `figma-spec.mjs` (a Figma frame to a spec), and `measure-html.snippet.js` (what the browser runs on a prototype). Each answers `--help`.
 
-Used by `native-visual-check` (reads `spec.json` and `region-map.json`) and by `/ua:native-build-loop`, `/ua:native-fix-loop` and `native-audit` (the `ui` check).
+Used by `native-visual-check` (reads `spec.json` and `region-map.json`) and by `native-build-loop`, `native-fix-loop` and `native-audit` (the `ui` check).

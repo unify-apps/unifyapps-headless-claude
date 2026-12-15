@@ -30,7 +30,7 @@
  * `get_agent` in a publish builder). Must equal the servers in `.mcp.json`. */
 export const MCP_SERVERS = Object.freeze([
   'agent-builder', 'api-gateway', 'app-testing', 'application-builder', 'automation-code',
-  'changeset', 'code-builder', 'connection', 'connectors-sdk', 'context-graph', 'evaluation', 'object', 'playwright', 'solution',
+  'changeset', 'code-builder', 'connection', 'connectors-sdk', 'context-graph', 'data-pipeline', 'evaluation', 'object', 'playwright', 'solution', 'solution-builder',
 ]);
 
 /** Calls that still stop for the person: `permissions.ask` wins over `allow`. */
@@ -48,6 +48,7 @@ export const ASK_RULES = Object.freeze([
   'mcp__plugin_ua_application-builder__delete_pages',
   'mcp__plugin_ua_application-builder__delete_data_sources',
   'mcp__plugin_ua_application-builder__apply_interface_version_diff',
+  'mcp__plugin_ua_application-builder__restore_interface_version',
   'mcp__plugin_ua_code-builder__restore_code_version',
   'mcp__plugin_ua_connectors-sdk__delete_connector',
   'mcp__plugin_ua_connectors-sdk__delete_connector_action',
@@ -79,6 +80,7 @@ export const ASK_RULES = Object.freeze([
   'mcp__plugin_ua_context-graph__delete_context_graph_node_match_rule',
   'mcp__plugin_ua_context-graph__delete_context_graph_node_data_quality_rule',
   'mcp__plugin_ua_context-graph__delete_context_graph_records',
+  'mcp__plugin_ua_data-pipeline__delete_data_pipeline',
   'mcp__plugin_ua_playwright__browser_run_code_unsafe',
 ]);
 

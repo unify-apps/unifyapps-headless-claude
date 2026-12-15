@@ -1,6 +1,6 @@
 # Setup — saving the test users' sign-ins
 
-`/ua:app-test-heal-loop setup for <app URL>` runs these steps, once
+`ua:app-test-heal-loop setup for <app URL>` runs these steps, once
 per app and again when a sign-in has expired. `loop-home.mjs sign-in` is
 the command the skill's _Setup_ section names; `<folder>` is the private
 folder step 3 prints.

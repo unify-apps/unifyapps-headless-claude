@@ -28,7 +28,8 @@
 //                                     what the ask is about (a ticket, a design link, a cached app, agent or
 //                                     automation by id, name or URL, or words) and which specific loop runs
 //                                     it; the generic commands call it first. --kind is what Claude read the
-//                                     ask to be (references/which-loop.md): with it, no hint words are read
+//                                     ask to be (references/which-loop.md): with it, hint words are read only
+//                                     for a build in a solution with no app (a web or mobile word)
 //   signals add --run <run> --key <k> --stage <s> [--tool t] --reason "<one line>" [--loop <name>]
 //         | finish --run <run> [--now]  the self-review (references/self-review.md): a signal recorded during the
 //         | filed --run <run> --key <signal key> --record <id>    run; at the end, the run merged into
@@ -41,16 +42,23 @@
 //                                     cell not config, device or run, and no steps) no draft job: it goes to the
 //                                     person-unproven job with the one question that unblocks it
 //   queue add --kind retest|replay|visual-check|touch-feedback|interaction|performance|acceptance|realtime|capture|loading|a11y|responsive
-//             --page <id> [--platform mobile|web] [...]
+//             --page <id> [--platform mobile|web] [--job <job>] [...]
 //         | status [--kind k] [--status s] [--platform mobile|web]
 //                                     --platform says whose device serves a request (mobile when absent): touch-feedback
 //                                     is the MOBILE check, interaction the WEB one, a11y and responsive WEB only;
 //                                     retest and replay need --issues, a replay's issues their recorded steps;
-//                                     acceptance and realtime need --steps, a steps file inside the run folder
+//                                     acceptance and realtime need --steps, a steps file inside the run folder;
+//                                     --job puts the request id on that job's state file and board row
 //                                     whose Effects: and Watch: lines are well formed, a realtime one with a
 //                                     Watch: block; capture needs --side before|after, a before one --issues
 //   cache-export <app-id> <page-id> --run <run>   R/cache/<page>/blocks.json and outline.json for the test runners
-//   board [<run>] [--html]             board.md (and board.html) from <run>/board.json
+//   board [<run>] [--html]             board.md (and board.html) from <run>/board.json, then the live count for the
+//                                     chat: jobs done, in retest, parked and left (a build run counts its plans' tasks,
+//                                     read with plan get; a state board.json does not know
+//                                     fails, exit 1), the stages started or stopped since the last count, time left
+//                                     on a run past 30 min, Next:, and last the Live count block (never pipe or cut
+//                                     this output); logs a board.count event when a job moved column, so the stage
+//                                     lines add up until then
 //   board --check                      warn on every run folder with no board.json
 //   scope tickets-check <tickets.json> --prd <prd.md> [--previous <tickets part | json>] [--previous-prd <prd.md>]
 //                                     the scope loop's slicing: T0 first, every must and should requirement in one
@@ -65,10 +73,30 @@
 //                                     for the person to file in their issue tracker
 //   run start --goal <fix|build|scope|test-author|audit|triage|setup|report> --scope <text> [--platform MOBILE|WEB] [--kind code]
 //             [--request <text>] [--run <id>]
-//                                     make the run folder: board.json (goal, platform, scope, limits), board.md, run.start
-//   run job-state --run <run> --job <job> --step <text> [--agent n] [--undo <file>] [--attempt n] [--request id]
-//                                     <run>/jobs/<job>/state.json, rewritten at every step of a job
+//                                     make the run folder: board.json (goal, platform, scope, the session, limits), board.md, run.start
+//   run job-state --run <run> --job <job> --step <text> [--state <board state> [--pages a,b] [--issues-open n]]
+//             [--agent n] [--undo <file>] [--attempt n] [--request id]
+//                                     <run>/jobs/<job>/state.json, rewritten at every step of a job; --state also adds
+//                                     the job to board.json or moves it there, with its pages, issues open and the
+//                                     request ids so far (a state the board does not know: exit 1, nothing written),
+//                                     then prints the live count as loops board does (never pipe or cut this output)
 //   run resume                         unfinished runs, each job's last step, data changes not yet restored
+//   run plan --run <run> --plan <id>   add the plan the run runs to board.json plans, once (at the plan approval)
+//   run finish --run <run>             the finish gate of a build or fix run: refuses (exit 1) while a built page
+//                                     lacks its page-review or a browser check result (a visual check where the
+//                                     design store has its spec), an issue a check found stays open, a request of
+//                                     the run has not ended done, an issue split gave a job or the reproduce stage
+//                                     found has no retest or replay that closed it, a job on the board is still
+//                                     left or in retest, the run has no plan and no builder, or (a fix run) a passed
+//                                     fix has no sweep or a sweep's match is neither verified nor parked with a
+//                                     reason; else sets finished, prints the sweep's matches and the live count and
+//                                     lists what the person accepted under Not checked:
+//   sweep check --run <run> --passed <id,id|none>
+//                                     the same-bug sweep of a run with no board (the automation fix loop):
+//                                     refuses (exit 1) while an issue --passed names has no issues/sweep-*.md
+//                                     that names it, a sweep file does not lint, or a match there is neither
+//                                     verified by issues/retest-*.md nor parked with a reason; else prints every
+//                                     match and what became of it. --passed is required: none when no re-run passed
 //   signed-in                          the signed-in pool simulator (profile preferredDevice.udid) and the
 //                                     commands that copy its state to the other pool simulators
 //   log append --run <run> <event-json | ->       one redacted event into the run log, <run>/run-log.jsonl
@@ -99,8 +127,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { renderBoard } from './lib/board.mjs';
-import { checkBoards, resumeReport, startRun, writeJobState } from './lib/runs.mjs';
+import { liveBoard } from './lib/board.mjs';
+import { addPlan, checkBoards, resumeReport, startRun, writeJobState } from './lib/runs.mjs';
+import { checkSweep, finishRun, liveSourceOf } from './lib/finish.mjs';
 import { signedInPlan } from './lib/signed-in.mjs';
 import { capacity } from './lib/capacity.mjs';
 import { cacheExport } from './lib/cache-export.mjs';
@@ -305,24 +334,45 @@ async function queue(rest) {
   return action === 'add' ? queueAdd(values, { home, run }) : queueStatus(values, { home, run });
 }
 
-function board(args) {
+async function board(args) {
   const { values, positionals } = parse(args, { run: { type: 'string' }, html: { type: 'boolean' }, check: { type: 'boolean' } });
   if (values.check) return checkBoards({ solution: solutionDir(values.solution) });
-  return renderBoard({ run: needRun({ run: values.run ?? positionals[0] }, solutionDir(values.solution)), html: values.html });
+  const solution = solutionDir(values.solution);
+  const run = needRun({ run: values.run ?? positionals[0] }, solution);
+  return liveBoard({ run, html: values.html, home: await loopsHome(), ...liveSourceOf({ run, solution, session: values.session, home: await loopsHome() }) });
 }
 
 async function runCommand(rest) {
-  const [action, args] = sub(rest, ['start', 'job-state', 'resume'], 'run');
+  const [action, args] = sub(rest, ['start', 'job-state', 'resume', 'plan', 'finish'], 'run');
   const { values } = parse(args, {
     goal: { type: 'string' }, scope: { type: 'string' }, platform: { type: 'string' }, kind: { type: 'string' }, request: { type: 'string' }, run: { type: 'string' },
-    job: { type: 'string' }, step: { type: 'string' }, agent: { type: 'string' }, undo: { type: 'string' }, attempt: { type: 'string' }, 'request-id': { type: 'string' },
+    plan: { type: 'string' }, job: { type: 'string' }, step: { type: 'string' }, state: { type: 'string' }, pages: { type: 'string' }, 'issues-open': { type: 'string' }, agent: { type: 'string' }, undo: { type: 'string' }, attempt: { type: 'string' }, 'request-id': { type: 'string' },
   });
   const solution = solutionDir(values.solution);
   if (action === 'resume') return resumeReport({ solution });
+  if (action === 'plan') return addPlan({ run: needRun(values, solution), plan: values.plan });
+  if (action === 'finish') return finishRun({ run: needRun(values, solution), solution, home: await loopsHome(), session: values.session });
   if (action === 'start') {
-    return startRun({ solution, home: await loopsHome(), goal: values.goal, platform: values.platform, kind: values.kind ?? null, scope: values.scope, request: values.request ?? null, run: values.run ?? null });
+    return startRun({ solution, home: await loopsHome(), goal: values.goal, platform: values.platform, kind: values.kind ?? null, scope: values.scope, request: values.request ?? null, run: values.run ?? null,
+      session: values.session ?? process.env.CLAUDE_CODE_SESSION_ID ?? null });
   }
-  return writeJobState({ run: needRun(values, solution), job: values.job, step: values.step, agent: values.agent, undo: values.undo, attempt: intFlag(values.attempt, 'attempt', { min: 0 }), request: values['request-id'] ?? values.request });
+  const run = needRun(values, solution);
+  const written = writeJobState({ run, job: values.job, step: values.step, agent: values.agent, undo: values.undo, attempt: intFlag(values.attempt, 'attempt', { min: 0 }), request: values['request-id'] ?? values.request, state: values.state ?? null,
+    pages: values.pages == null ? null : values.pages.split(',').map((page) => page.trim()).filter(Boolean), issuesOpen: intFlag(values['issues-open'], 'issues-open', { min: 0 }) });
+  if (values.state == null) return written;
+  // A job that changed state is when the live count goes to chat, so this command prints it: no second command to forget.
+  const live = liveBoard({ run, home: await loopsHome(), ...liveSourceOf({ run, solution, session: values.session, home: await loopsHome() }) });
+  return { data: { ...written.data, live: live.data.live }, text: `${written.text}\n${live.text}` };
+}
+
+// The same-bug sweep of a run with no board (references/stages/sweep.md); an orchestrator run gets it from run finish.
+function sweep(rest) {
+  sub(rest, ['check'], 'sweep');
+  const { values } = parse(rest.slice(1), { run: { type: 'string' }, passed: { type: 'string' } });
+  // Required, so leaving it out can never pass a run whose fixes owe a sweep.
+  if (values.passed === undefined) throw usage('sweep check needs --passed <the issues whose re-run passed>, or --passed none');
+  const passed = values.passed.trim().toLowerCase() === 'none' ? [] : values.passed.split(/[,;\s]+/u).map((id) => id.trim()).filter(Boolean);
+  return checkSweep({ run: needRun(values, solutionDir(values.solution)), passed });
 }
 
 async function signedIn(args) {
@@ -470,7 +520,7 @@ function scope(rest) {
   return { data: { tickets, out, files }, text: wrote ? `${text}\n${wrote}` : text };
 }
 
-const COMMANDS = { health, doctor, setup, preview, pool, platform, target, signals, impact, issues, scope, queue, 'cache-export': cacheExportCommand, board, run: runCommand, 'signed-in': signedIn, log, perf, shots, capacity: capacityCommand };
+const COMMANDS = { health, doctor, setup, preview, pool, platform, target, signals, impact, issues, scope, queue, 'cache-export': cacheExportCommand, board, run: runCommand, sweep, 'signed-in': signedIn, log, perf, shots, capacity: capacityCommand };
 
 export async function main(argv = process.argv.slice(2)) {
   const [command, ...rest] = argv;

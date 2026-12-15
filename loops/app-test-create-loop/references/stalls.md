@@ -181,7 +181,7 @@ default) from `dispatchedAt` with no report.
 | Helper idle past its deadline | Stop it, then re-dispatch the case once, to a new helper named `<name>-2`, with `lastAttempt` from its checkpoint. A second time parks it: `platform failure`, the stall as evidence. |
 | A helper that could not be started | Send it once more as `<name>-2`; a second failure parks it `platform failure` (`policies.md`). |
 | Machine load, or the app or browser quit | Lower the cap (_The watch_, step 4), then re-dispatch each case that lost its helper from its checkpoint. |
-| Usage limit, a Claude restart or a plugin update | The run stops where it is. `/ua:app-test-create-loop resume` re-reads the run file (_Resume_). |
+| Usage limit, an agent restart or a plugin update | The run stops where it is. `ua:app-test-create-loop resume` re-reads the run file (_Resume_). |
 | A user's role lost (the role check fails mid-run) | Park that user's remaining cases `capability missing`; the rest continue. |
 
 Each recovery is one entry in `stalls`. A re-dispatch sends the case's
@@ -191,7 +191,7 @@ submissions count against the gate budget.
 
 ## Resume
 
-`/ua:app-test-create-loop resume [<firing id>]`, in the same working
+`ua:app-test-create-loop resume [<firing id>]`, in the same working
 folder, asks nothing:
 
 1. Find the run: the firing named, else the newest `run.json` under

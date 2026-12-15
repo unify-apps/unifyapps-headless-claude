@@ -1,9 +1,11 @@
 # The loop template
 
 A loop built here is one folder. It runs in any folder set up for this
-solution, from `.claude/skills/<name>/`, by people who never saw the session
+solution, from the folder's skills folder (`.claude/skills/<name>/`, or
+`.unifyapps/skills/<name>/` in the UnifyApps app), by people who never saw the session
 it came from. It is not part of the plugin, so `${CLAUDE_PLUGIN_ROOT}` is
-empty there: it reaches the CLI the way the folder's own `CLAUDE.md` says.
+empty there: it reaches the CLI the way the folder's own guide says (`CLAUDE.md`, or
+`AGENTS.md` in the UnifyApps app).
 
 ## Contents
 
@@ -42,7 +44,8 @@ argument-hint: "<inputs>"
 Load `ua:ua-safety` before the first tenant read. Build every change
 through `ua:ua-change`. <Only when the loop reads or changes the tenant.>
 
-The CLI runs the way this folder's `CLAUDE.md` says, in its UnifyApps
+The CLI runs the way this folder's guide (`CLAUDE.md`, or `AGENTS.md` in the
+UnifyApps app) says, in its UnifyApps
 Headless guide: "Every command runs as `node "<path>" <area> <command>`".
 Use that exact path, with `--json`. <Only when a stage runs the CLI.>
 

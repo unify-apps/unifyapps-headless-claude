@@ -10,7 +10,8 @@
  * `path` must be a plain tenant path (starts with `/`, no `//`, `\`, or
  * scheme) so the cookie can only reach the signed-in tenant, never a host or
  * redirect target someone else names. Errors carry a `code`: `USAGE`,
- * `NO_SESSION`, `AUTH_EXPIRED` (401/403), `NETWORK_ERROR`, `TOO_LARGE`; a
+ * `NO_SESSION`, `AUTH_EXPIRED` (401/403), `SIGN_IN_READ_FAILED` (the secret
+ * store did not answer), `NETWORK_ERROR`, `TOO_LARGE`; a
  * non-2xx HTTP status alone is not treated as failure here.
  */
 import { hostOf, readCookie } from './platform/auth.mjs';

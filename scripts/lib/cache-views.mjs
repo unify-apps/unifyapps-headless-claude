@@ -43,6 +43,7 @@ export const MCP_ONLY = Object.freeze([
   ['API Platform groups, APIs, clients, access profiles and policies', 'list_api_groups, list_apis, list_clients, list_policies (api-gateway)'],
   ['environment variables', 'list_env_variables, get_env_variables (object)'],
   ['custom connectors, their actions, triggers and authentications', 'list_custom_connectors, get_connector (connectors-sdk)'],
+  ['data pipelines, their objects, schema mappings and deployments', 'list_data_pipelines, get_data_pipeline (data-pipeline)'],
   ['published version history of an app', 'list_interface_versions'],
   ['changesets, outbound and inbound', 'list_changesets, get_changeset, list_inbound_changesets (changeset)'],
   ['data source output schemas', 'get_data_source_output_schemas, get_data_source_resource_shape'],
@@ -553,7 +554,9 @@ export function renderOutline(view) {
   return lines.join('\n');
 }
 
-const pathAt = (value, path) => path.split('.').reduce((current, key) => (current == null ? current : current[key]), value);
+// `events[0].action`, the form grep prints a hit's path in, reads like `events.0.action`.
+const pathAt = (value, path) => path.replace(/\[(\d+)\]/gu, '.$1').split('.').reduce((current, key) => (current == null ? current : current[key]), value);
+const blockPathAt = (block, path) => pathAt(block, path) ?? pathAt(block.component, path) ?? null;
 
 /** get_blocks, but resolving a displayName as well as an id — the cache knows both, the tool takes ids only. */
 export function findBlocks(context, { pageId, name = null, id = null, match = null, field = null, limit = 10 }) {
@@ -567,8 +570,11 @@ export function findBlocks(context, { pageId, name = null, id = null, match = nu
     return true;
   };
   const found = Object.values(blocks).filter(wanted);
+  // Several paths, comma separated, answer as one value per path.
+  const paths = field ? String(field).split(',').map(part => part.trim()).filter(Boolean) : [];
+  const valueAt = block => (paths.length === 1 ? blockPathAt(block, paths[0]) : Object.fromEntries(paths.map(path => [path, blockPathAt(block, path)])));
   const shaped = found.slice(0, limit).map(block => (field
-    ? { id: block.id, displayName: block.displayName ?? null, componentType: componentTypeOf(block), field, value: pathAt(block, field) ?? pathAt(block.component, field) ?? null }
+    ? { id: block.id, displayName: block.displayName ?? null, componentType: componentTypeOf(block), field, value: valueAt(block) }
     : block));
   // get_blocks names an id it cannot find, so a stale id in a brief shows at the first read.
   const foundIds = new Set(found.map(block => block.id));
@@ -622,6 +628,7 @@ export function grepPages(pages, { pattern, flags = 'iu', field = null, limit = 
   const hits = [];
   let matched = 0;
   const snippet = value => (value.length > 200 ? `${value.slice(0, 200)}…` : value);
+  const fieldPaths = field ? String(field).split(',').map(part => part.trim()).filter(Boolean) : [];
   const record = (hit) => {
     matched++;
     if (hits.length < limit) hits.push(hit);
@@ -637,13 +644,13 @@ export function grepPages(pages, { pattern, flags = 'iu', field = null, limit = 
       if (taken >= perBlock || !(regex.test(value) || regex.test(lastKey(path)))) return;
       taken++;
       const at = path || '(self)';
-      record({ ...base, at, value: snippet(value), kind: base.kind ?? (BINDING_FIELDS.some(name => at.startsWith(name)) ? 'binding' : 'block') });
+      record({ ...base, at, value: snippet(value), ...(value.length > 200 ? { cut: true } : {}), kind: base.kind ?? (BINDING_FIELDS.some(name => at.startsWith(name)) ? 'binding' : 'block') });
     });
   };
   for (const entry of pages) {
     const blocks = blocksOf(entry.page);
     for (const block of Object.values(blocks)) {
-      const scope = field ? { [field]: pathAt(block, field) ?? pathAt(block.component, field) } : block;
+      const scope = fieldPaths.length ? Object.fromEntries(fieldPaths.map(path => [path, blockPathAt(block, path)])) : block;
       const hiddenBy = hiddenAncestor(blocks, block);
       scan(scope, { appId: entry.appId, pageId: entry.pageId, pageName: entry.pageName ?? null, blockId: block.id,
         displayName: block.displayName ?? null, componentType: componentTypeOf(block),
@@ -668,6 +675,45 @@ export function grepPages(pages, { pattern, flags = 'iu', field = null, limit = 
   return { pattern, field, matched, shown: hits.length, hits };
 }
 
+/**
+ * cache grep --automations: every node of every cached automation whose title, resource, inputs or
+ * stored config matches. No tool searches every automation at once, and the same-bug sweep needs to
+ * find the node a fix changed in the solution's other automations. The cache holds each node as
+ * open_workflow stores it, not the TypeScript source, so match on what a node keeps: a resource, a
+ * field name, an expression.
+ */
+export function grepAutomations(automations, { pattern, flags = 'iu', limit = 50, perNode = 3 }) {
+  const regex = new RegExp(pattern, flags);
+  const hits = [];
+  let matched = 0;
+  const snippet = value => (value.length > 200 ? `${value.slice(0, 200)}…` : value);
+  for (const entity of automations) {
+    for (const node of Array.isArray(entity?.nodes) ? entity.nodes : []) {
+      let taken = 0;
+      walkLeaves(node, '', (path, value) => {
+        if (taken >= perNode || !(regex.test(value) || regex.test(lastKey(path)))) return;
+        taken++;
+        matched++;
+        if (hits.length < limit) {
+          hits.push({ automationId: entity.id ?? null, automationName: entity.name ?? null, nodeId: node?.id ?? null, nodeTitle: node?.title ?? null,
+            resource: asObject(node?.context).resourceName ?? null, at: path || '(self)', value: snippet(value) });
+        }
+      });
+    }
+  }
+  return { pattern, matched, shown: hits.length, hits };
+}
+
+export function renderAutomationGrep(view, { scanned }) {
+  const stale = scanned.stale.length ? `; ${scanned.stale.length} stale, not scanned: ${scanned.stale.map(entry => `${entry.id} (${entry.status}); refresh with cache wf ${entry.id} --refresh`).join(', ')}` : '';
+  const lines = [`grep /${view.pattern}/ — ${view.matched} matches in ${scanned.automations} cached automations${stale}`];
+  for (const hit of view.hits) {
+    lines.push(`${hit.automationName ?? hit.automationId} [${hit.automationId}] node ${hit.nodeTitle ?? '?'} [${hit.nodeId}]${hit.resource ? ` ${hit.resource}` : ''} ${hit.at}: ${hit.value}`);
+  }
+  if (view.matched > view.shown) lines.push(`${view.matched - view.shown} more; raise --limit.`);
+  return lines.join('\n');
+}
+
 /** One scanTargets stale entry as text. A whole-app miss (appId === id) has no single page to point at, so it
  * names only the status; a stale page names its app too, with the exact command to refresh just that one. */
 export function formatStale(entry) {
@@ -684,7 +730,18 @@ export function renderGrep(view, { scanned }) {
       `[${hit.blockId ?? hit.dataSourceId ?? hit.functionId ?? hit.variableId}]`, hidden, `${hit.at}: ${hit.value}`].filter(Boolean).join(' '));
   }
   if (view.matched > view.shown) lines.push(`${view.matched - view.shown} more; raise --limit.`);
+  const cut = view.hits.filter(hit => hit.cut);
+  if (cut.length) lines.push(`${cut.length} ${cut.length === 1 ? 'value is' : 'values are'} cut at 200 characters. Print one whole with ${wholeValueCommand(cut[0])}.`);
   return lines.join('\n');
+}
+
+/** The cache command that prints a grep hit's whole value: an agent that saw it cut re-ran grep with --json and python to read it. */
+function wholeValueCommand(hit) {
+  const page = `${hit.pageId} --app-id ${hit.appId}`;
+  if (hit.functionId || hit.variableId) return `cache keys ${page} --name ${hit.functionId ?? hit.variableId}`;
+  if (hit.dataSourceId) return `cache ds ${page} --id ${hit.dataSourceId}`;
+  // events.0.action, not events[0].action: zsh reads an unquoted [0] as a file pattern and stops the command.
+  return `cache blocks ${page} --id ${hit.blockId} --field ${hit.at.replace(/\[(\d+)\]/gu, '.$1')}`;
 }
 
 /**

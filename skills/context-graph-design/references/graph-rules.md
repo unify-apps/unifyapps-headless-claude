@@ -34,6 +34,8 @@
   pagination, provenance, and the agent read contract.
 - Use `context-graph-mdm` when records from several sources must become one
   golden record, or a load needs matching or quality rules.
+- Use `context-graph-ontology` for the Ontology model behind the graph: its
+  source systems, its entities and their fields, and its entity relationships.
 - Use `context-graph-agent` for the read-only Q&A consumer, model/tool
   binding, access, and consumer tests.
 - Use `context-graph-verify` for projection, counts, edges, lineage,

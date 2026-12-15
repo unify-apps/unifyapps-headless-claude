@@ -1,6 +1,7 @@
 ---
 name: app-test-ticket-loop
-description: "Writes the tickets for what one run of the triage loop found — one ticket per root cause, never one per failing test case: a bug ticket per defect behind the confirmed App bugs, and a product-question ticket per change that left cases held because the app no longer does what their description says. It groups the reds that share one cause, writes each with the root cause, expected and observed behaviour, the cases and the evidence, assigns it to the area's UI, BE or product owner from the tickets contract, checks by script that every ticketable red is in exactly one ticket, comments instead on a ticket that already holds the bug, counts the AI dependencies on the contract's AI dependency ticket, shows the person the proposed tickets once, and writes the approved ones as one file per ticket for the person to file in their own tracker. The person starts it with the analyse firing id and the app URL, or the analyse report's path; the triage loop chains it after a heal."
+description: "Writes the tickets for what one run of the triage loop found — one ticket per root cause, never one per failing test case: a bug ticket per defect behind the confirmed App bugs, and a product-question ticket per change that left cases held because the app no longer does what their description says. It groups the reds that share one cause, writes each with the root cause, expected and observed behaviour, the cases and the evidence, assigns it to the area's UI, BE or product owner from the tickets contract, checks by script that every ticketable red is in exactly one ticket, comments instead on a ticket that already holds the bug, counts the AI dependencies on the contract's AI dependency ticket, shows the person the proposed tickets once, and writes the approved ones as one file per ticket for the person to file in their own tracker. The triage loop and the signoff loop hand it an analyse firing id and the app URL; the person asks for it in words, with the firing id or the analyse report's path."
+user-invocable: false
 ---
 
 # Bug tickets — one per root cause
@@ -23,11 +24,12 @@ waiting on a fix, never left with nobody asked.
 
 ## Where it runs
 
-In the main Claude session, by command:
+In the main session, loaded with the Skill tool in one of these forms. A
+person asks for it in words, for example "file the tickets for run <id>".
 
-- `/ua:app-test-ticket-loop --from <firing id> for <app URL>` — the
+- `ua:app-test-ticket-loop --from <firing id> for <app URL>` — the
   analyse firing's confirmed bugs.
-- `/ua:app-test-ticket-loop <path>` — the path of an analyse firing's
+- `ua:app-test-ticket-loop <path>` — the path of an analyse firing's
   `report.md` or of its folder; the app is read from its `run.json` or
   `classified.json`.
 - Either may add `--team <team name>` and `--project <project name>` for
@@ -281,4 +283,4 @@ hold the rest.
 
 ## Self-review
 
-Before the closing summary, the loop orchestrator's shared self-review rules (its self-review reference): `node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/loop-orchestrator/scripts/loops.mjs" signals finish --run <firing folder> --json`, `<firing folder>/self-review.md` (what in this loop's text, scripts or tools made the run slower or wrong, from the run's files), each record it says is due named in the summary with an offer of `/ua:give-feedback` (nothing is sent unless the person runs it), and the summary's last line, `Loop review: …`. The same command's `signals add` records a signal during the run.
+Before the closing summary, the shared [self-review](../../loop-kit/rules/self-review.md) rules: `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/loops.mjs" signals finish --run <firing folder> --json`, `<firing folder>/self-review.md` (what in this loop's text, scripts or tools made the run slower or wrong, from the run's files), each record it says is due named in the summary with an offer of `/ua:give-feedback` (nothing is sent unless the person runs it), and the summary's last line, `Loop review: …`. The same command's `signals add` records a signal during the run.

@@ -26,7 +26,9 @@ order ships".
    profile). Option: a fixed team or address I name. Never an address the
    page sends.
 2. **How.** Default: an in-platform notification. Options: email · a chat
-   app, through a connection the tenant already has (`list_connections`).
+   app, through a connection the tenant already has (`list_connections`) ·
+   a push to a MOBILE app that has push set up, with its own sound when the
+   person asks for one (a notification channel).
 3. **When.** Default: right after the save, in the automation that saves it.
    Option: on any change of the record that matches a condition (a record
    trigger).
@@ -105,10 +107,14 @@ plan preview names it.
 - **Delivery is not checked.** A check reads the run's send step, not an
   inbox or a chat channel. The person confirms the first delivery by hand
   (a manual step).
-- **Unknown: MOBILE push.** UnifyApps Headless's knowledge does not say whether an
-  automation can send a push notification to a MOBILE app user. The Preview
-  app turns push off when it runs on the builder's sign-in. Ask the platform
-  team; until then, an in-platform notification or an email.
+- **MOBILE push.** An automation sends it with the Send Push Notifications
+  step (`notification_by_unifyapps_send_push_notifications`) once the app has
+  push set up (`native-push-notifications`). A custom sound is a notification
+  channel: the person adds it in the builder, and the step's Notification
+  channel input names its Channel ID (`native-push-notifications`
+  § Notification channels). A channel reaches phones only with a new store
+  build. The Preview app turns push off when it runs on the builder's
+  sign-in.
 - **Where a MOBILE app shows in-platform notifications** is not in UnifyApps Headless's
   knowledge.
 - **A new connection** is the person's manual step.

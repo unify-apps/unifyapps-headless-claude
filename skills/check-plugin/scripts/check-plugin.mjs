@@ -8,7 +8,7 @@
 // never at the top, so a step can report that the plugin's own code cannot load;
 // a step that crashes or hangs is a row like any other; and the report is saved
 // after each step. Nothing on the tenant changes, except that --try-create makes
-// one empty object. Exits 3 when nothing failed and 4 when something did: Node's
+// one empty object. The sign-in store gets one made-up value, removed at once. Exits 3 when nothing failed and 4 when something did: Node's
 // own 0 and 1 then mean that it stopped before it answered.
 import { spawn, spawnSync } from 'node:child_process';
 import dns from 'node:dns/promises';
@@ -16,6 +16,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { programsStep, signInStoreStep, websitesStep } from './outside.mjs';
 import { hideAll, reportText, saveReport } from './report.mjs';
 import { systemFacts } from './system.mjs';
 
@@ -110,7 +111,9 @@ async function networkStep() {
   }
 }
 
+const UNLOCK = 'Unlock the Keychain or sign-in store of this computer, then run the check again.';
 const refusedCall = (error) => {
+  if (error?.code === 'SIGN_IN_READ_FAILED') return fails('SIGN_IN_READ_FAILED', `${error.details?.store ?? 'The sign-in store'} could not be read: ${error.details?.reason ?? error.message}`, 'you', UNLOCK);
   if (error?.code === 'PERMISSION_REQUIRED') return fails('PERMISSION_REQUIRED', error.message, 'tenant admin', "The tenant gives one answer for two causes, so check both: (1) Platform Settings > Feature Flags: turn on the UnifyApps Headless MCP tools. (2) This person's role: add the NEBULA_MCP_TOOLS permission. Then sign out and in again.");
   if (error?.code === 'MODULE_DISABLED') return fails('MODULE_DISABLED', error.message, 'UnifyApps', 'Turn on the MCP tools module for this tenant.');
   if (error?.code === 'AUTH_EXPIRED') return fails('AUTH_EXPIRED', 'The tenant did not accept the sign-in.', 'you', 'Ask the agent to set up UnifyApps Headless again, and sign in.');
@@ -130,7 +133,8 @@ const STEPS = [
     return works(found);
   } },
   { id: 'files', title: 'Plugin files', async run() {
-    const missing = manifestServers().flatMap((server) => server.args.filter((arg) => arg.endsWith('.mjs'))).filter((file) => !fs.existsSync(file));
+    const hookScripts = [...fs.readFileSync(path.join(ROOT, 'hooks/hooks.json'), 'utf8').matchAll(/(?:scripts|skills)\/[\w./-]+\.mjs/gu)].map(([file]) => path.join(ROOT, file));
+    const missing = [...manifestServers().flatMap((server) => server.args.filter((arg) => arg.endsWith('.mjs'))), ...hookScripts].filter((file) => !fs.existsSync(file));
     if (missing.length) return fails('FILES_MISSING', `Missing: ${[...new Set(missing)].join(', ')}. Security software may have removed it.`, 'you', 'Install the plugin again. If the file goes missing again, ask IT to allow the plugin folder.');
     const { checkForUpdate } = await plugin('lib/update-check.mjs');
     const update = await checkForUpdate({});
@@ -166,11 +170,15 @@ const STEPS = [
     return fails('START_FAILED', found, 'UnifyApps', 'Send UnifyApps this report.');
   } },
   { id: 'guard', title: 'Guard before each tool call', run() {
+    const hook = JSON.parse(fs.readFileSync(path.join(ROOT, 'hooks/hooks.json'), 'utf8')).hooks.PreToolUse[0].hooks[0];
+    // The app waits this long for the guard, then refuses the tool call.
+    const limit = 1000 * (hook.timeout ?? 30);
     const ask = (call) => spawnSync(process.execPath, [path.join(ROOT, 'scripts/tool-guard.mjs')],
-      { input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: state.folder, ...call }), encoding: 'utf8', timeout: 30_000, windowsHide: true });
+      { input: JSON.stringify({ hook_event_name: 'PreToolUse', cwd: state.folder, ...call }), encoding: 'utf8', timeout: limit + 5_000, windowsHide: true });
     const began = Date.now();
     const read = ask({ tool_name: 'Read', tool_input: { file_path: path.join(ROOT, 'README.md') } }), took = Date.now() - began;
     const said = `${read.error?.code ?? ''} ${read.stderr ?? ''} ${read.stdout ?? ''}`.trim().slice(0, 400);
+    if (took >= limit) return fails('GUARD_TOO_SLOW', `It took ${(took / 1000).toFixed(1)} seconds. The app waits ${limit / 1000}, then refuses the tool call.`, 'you', 'Close other heavy work on this computer, then run the check again. If it stays, ask IT to leave the plugin folder out of the security software\'s live scan.');
     if (read.error || read.status !== 0) return fails('GUARD_FAILED', `It ended with ${read.status ?? 'no exit code'}. ${said}`, 'IT', `Allow Node to run scripts from ${ROOT}.`);
     if (/"deny"/u.test(read.stdout)) return fails('GUARD_REFUSES', `It refuses a plain read. ${said}`, 'UnifyApps', 'Send UnifyApps this report.');
     // Only asked about, never written: a builder may not write shell startup files.
@@ -219,6 +227,19 @@ const STEPS = [
     if (!here.length) return fails('NO_BROWSER', 'Chrome and Edge are not installed. Page checks and browser tests need one.', 'you', 'Install Google Chrome or Microsoft Edge.');
     return fails('BROWSER_BLOCKED', `No browser here can be opened by a program. ${why.join('. ')}`, 'IT', 'Allow Chrome or Edge to be opened with remote debugging (the policy RemoteDebuggingAllowed). Page checks and browser tests need it.');
   } },
+  // The next three, too, are not needed by the later steps.
+  { id: 'programs', title: 'Programs it uses', run: async () => programsStep({ works, fails }, (await plugin('lib/outside-needs.mjs')).PROGRAMS) },
+  { id: 'websites', title: 'Websites besides the tenant', async run() {
+    const { HOSTS } = await plugin('lib/outside-needs.mjs');
+    // As the tenant's own calls do, or a company network that reads HTTPS blocks every address.
+    (await plugin('platform/tenant-fetch.mjs')).trustSystemCertificates();
+    return websitesStep({ works, fails }, HOSTS);
+  } },
+  { id: 'signin-store', title: 'Sign-in storage', async run() {
+    const { cookieStore } = await plugin('platform/secret-store.mjs');
+    const { COOKIE_DIR } = await plugin('platform/auth.mjs');
+    return signInStoreStep({ works, fails }, cookieStore(COOKIE_DIR));
+  } },
   { id: 'tenant', title: 'Tenant chosen', needs: ['home'], async run() {
     const { normalizeTenant } = await plugin('lib/contracts.mjs');
     if (!state.tenant) {
@@ -234,7 +255,8 @@ const STEPS = [
   { id: 'signin', title: 'Sign-in', needs: ['network'], async run() {
     const { readCookie } = await plugin('platform/auth.mjs');
     const { verifyCookie } = await plugin('platform/user-context.mjs');
-    const cookie = readCookie(state.tenant);
+    let cookie;
+    try { cookie = readCookie(state.tenant); } catch (error) { const said = refusedCall(error); if (said) return said; throw error; }
     if (!cookie) return fails('NOT_SIGNED_IN', `No sign-in for ${state.tenant} can be read on this computer.`, 'you', 'Ask the agent to set up UnifyApps Headless again, and sign in.');
     const answer = await verifyCookie(state.tenant, cookie);
     if (answer.state === 'valid') return works('The tenant accepts the saved sign-in.');

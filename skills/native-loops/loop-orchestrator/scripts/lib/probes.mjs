@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { capacity } from './capacity.mjs';
-import { clean, firstLine, portListening, runAsync, which } from './exec.mjs';
+import { clean, firstLine, osPlatform, portListening, runAsync, which } from './exec.mjs';
 import { PLUGIN_ROOT, SCRIPTS_DIR, getPath, legacyHomePending, loopsHomePath, pluginVersion, readJson, wantedRuntime } from './paths.mjs';
 
 export const PORTS = { 3001: 'argent tool-server', 8421: 'baguette farm' };
@@ -33,6 +33,11 @@ function row(tool, group, fields) {
     ...(fields.data ? { data: fields.data } : {}),
   };
 }
+
+// iOS simulators run only on macOS. Off a Mac the iOS toolchain and pool rows say so and offer no
+// fix command, since every fix they could name (Xcode, brew, softwareupdate, pool up) is Mac-only.
+const offMac = () => osPlatform() !== 'darwin';
+const needsMacRow = (tool, group) => row(tool, group, { present: false, detail: `needs a Mac (iOS simulators); this machine runs ${osPlatform()}`, data: { needsMac: true } });
 
 const major = (version) => {
   const match = /(\d+)/u.exec(String(version ?? ''));
@@ -64,6 +69,10 @@ function nodeFix() {
 }
 
 export async function probeXcode() {
+  // Xcode and the iOS simulators exist only on macOS, so off a Mac there is nothing to install.
+  if (offMac()) {
+    return row('xcode', 'toolchain', { present: false, detail: `MOBILE loops run the app on iOS simulators, which need a Mac; this machine runs ${osPlatform()}`, data: { needsMac: true } });
+  }
   const selected = await runAsync('xcode-select', ['-p'], { timeout: 5000 });
   const dev = clean(selected.stdout);
   if (selected.status !== 0 || !dev) {
@@ -97,6 +106,7 @@ export function parseRuntimes(text) {
 }
 
 export async function probeRuntime(config) {
+  if (offMac()) return needsMacRow('ios-runtime', 'toolchain');
   const wanted = wantedRuntime(config);
   const fix = `xcodebuild -downloadPlatform iOS -buildVersion ${wanted}`;
   const result = await runAsync('xcrun', ['simctl', 'list', 'runtimes', '-j'], { timeout: 20_000 });
@@ -118,6 +128,7 @@ export async function probeRuntime(config) {
 }
 
 export async function probeRosetta() {
+  if (offMac()) return needsMacRow('rosetta', 'toolchain');
   const arch = clean((await runAsync('uname', ['-m'], { timeout: 3000 })).stdout);
   if (arch && arch !== 'arm64') return row('rosetta', 'toolchain', { present: true, detail: 'Intel Mac: the x86_64 simulator build runs natively' });
   const result = await runAsync('arch', ['-x86_64', '/usr/bin/true'], { timeout: 5000 });
@@ -162,6 +173,7 @@ export function baguetteSimulators(text) {
 }
 
 export function finishBaguette(raw, xcodeRow, config = {}) {
+  if (offMac()) return needsMacRow('baguette', 'toolchain');
   if (!raw.bin) {
     return row('baguette', 'toolchain', { present: false, detail: 'baguette is not on PATH; it controls simulators headlessly and serves the farm view on :8421', fixCommand: 'brew install baguette', fixKind: which('brew') ? 'brew' : 'manual' });
   }
@@ -318,6 +330,7 @@ export function parseDevices(text) {
 }
 
 export async function probePool({ home }) {
+  if (offMac()) return needsMacRow('sim-pool', 'pool');
   const pool = readPool(home);
   const suggestion = loopsCommand('pool up');
   if (!pool || !pool.devices.length) {
@@ -347,6 +360,7 @@ export async function probePool({ home }) {
 }
 
 export async function probePreview({ home, config }) {
+  if (offMac()) return needsMacRow('preview-app', 'preview');
   const pool = readPool(home);
   const app = pool?.app ?? null;
   const fix = loopsCommand('preview install --app <the Preview app>');

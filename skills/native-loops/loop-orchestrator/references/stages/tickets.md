@@ -15,7 +15,7 @@
 - Done when
 
 The scope loop's last stage: the approved PRD and its plan cut into tickets
-`/ua:native-build-loop` (on WEB `/ua:app-build-loop`) builds one at a time, then, after one yes, the PRD
+`ua:native-build-loop` (on WEB `/ua:build-loop`) builds one at a time, then, after one yes, the PRD
 version approved, a new app's empty shell made, and the tickets written out
 in build order for the person to file. Each ticket carries everything its build run needs:
 its requirements with their acceptance lines word for word, its screens
@@ -162,13 +162,13 @@ compares its slices with them.
 
 ## Finish
 
-1. `loops log append --run <R> '{"type":"run.end","outcome":…}'` with the
-   counts; `board.json` gets `finished: true`, then `loops board`.
+1. `loops run finish --run <R>`, which sets `finished` and renders the board
+   (a scope run builds nothing, so it has nothing to refuse); then
+   `loops log append --run <R> '{"type":"run.end","outcome":…}'` with the counts.
 2. The closing summary in the loop's shape, every count from the files in
    `R`. The `Next:` lines list the tickets in build order, each as
-   `/ua:native-build-loop <ticket link or R/tickets/T<n>.md> <its goal>` (on
-   WEB `/ua:app-build-loop …`), for the person to start in a new session, T0
-   first.
+   `/ua:build-loop <ticket link or R/tickets/T<n>.md> <its goal>`, for the person to start in a
+   new session, T0 first.
 
 The scope loop has no device, no data change and no sheets: the
 orchestrator's generic Finish steps 1, 2 and 4 do not apply.

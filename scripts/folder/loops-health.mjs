@@ -2,7 +2,7 @@
 // only when its app is known: a loops profile (WEB when its app is WEB, MOBILE otherwise) or, with
 // no profile, a cached interface whose manifest type is MOBILE or WEB (MOBILE when the folder holds
 // both). Every other UnifyApps Headless folder stays silent and pays only a directory read. A MOBILE line that
-// names something missing points at native-setup; a WEB one says the fix or build loop sets it up
+// names something missing points at native-setup (off a Mac it says the MOBILE loops need one); a WEB one says the fix or build loop sets it up
 // on a yes (`loops setup --platform web --yes --only browser`).
 import fs from 'node:fs';
 import path from 'node:path';

@@ -108,7 +108,9 @@ Give it this brief:
     the summary says what the feature is, the requirements say what to
     build, the impact says what not to break.
 18. No run narration, no internal paths, no entity ids where a name would
-    do, nothing about how the loop works.
+    do, nothing about how the loop works. The PRD's own _Impact on the
+    existing app_, _Provenance_ and _Review_ sections are exempt: they are
+    required, and their ids and sources are the proof.
 
 ## What it answers
 

@@ -14,10 +14,10 @@ export const REQUIREMENTS = Object.freeze([
   { id: 'workflow', label: 'Workflow', question: 'What starts the flow, what exact steps follow, and what is the result of each branch?' },
   // A user and a team are records with fields a spec has to name. A role is not: what it grants
   // belongs to `users_access`, which every spec answers already.
-  { id: 'data', label: 'Data', question: 'What are the exact fields, types, required values, defaults, inputs and outputs?', optional: true, kinds: ['object', 'automation', 'knowledge-set', 'dataset', 'metric', 'experiment', 'graph', 'api_group', 'api', 'client', 'access_profile', 'policy', 'env_variable', 'connector', 'user', 'team'] },
+  { id: 'data', label: 'Data', question: 'What are the exact fields, types, required values, defaults, inputs and outputs?', optional: true, kinds: ['object', 'automation', 'knowledge-set', 'dataset', 'metric', 'experiment', 'graph', 'api_group', 'api', 'client', 'access_profile', 'policy', 'env_variable', 'connector', 'pipeline', 'user', 'team'] },
   { id: 'rules', label: 'Business rules', question: 'What validation, duplicate handling, calculations and state transitions apply?', optional: true },
   { id: 'ui_states', label: 'UI and states', question: 'Which pages and controls change, including loading, empty, success and error states?', optional: true, kinds: ['app', 'page', 'code-app'] },
-  { id: 'integrations', label: 'Integrations', question: 'Which systems and operations are called, with which inputs, outputs and access?', optional: true, kinds: ['connection', 'automation', 'ai-agent', 'metric', 'experiment', 'graph', 'api', 'access_profile', 'policy'] },
+  { id: 'integrations', label: 'Integrations', question: 'Which systems and operations are called, with which inputs, outputs and access?', optional: true, kinds: ['connection', 'automation', 'ai-agent', 'metric', 'experiment', 'graph', 'api', 'access_profile', 'policy', 'pipeline'] },
   { id: 'failures', label: 'Failure and recovery', question: 'What happens on invalid input, denied access or a failed dependency, and how can the user recover?' },
   { id: 'constraints', label: 'Constraints', question: 'Which tenant, platforms, existing behavior and relevant volume or timing limits must be respected?' },
   { id: 'acceptance', label: 'Acceptance examples', question: 'Give concrete starting data, actions and expected results, including a failure or boundary example.' },

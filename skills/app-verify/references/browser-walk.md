@@ -62,7 +62,7 @@ browser records every data-source call the page makes.
 | attach a file to a file input | click the upload control, then `upload ./file.pdf` |
 | set the window size | `resize 1440 900` |
 | scroll, down or sideways, where the mouse is | `hover e12`, then `mousewheel 0 600` or `mousewheel 600 0` |
-| read what the page holds: text, attributes, size, computed style, parents | `eval "el => getComputedStyle(el).fontFamily" e12`, `eval "() => document.fonts.size"` |
+| read one value the measure below does not give | `eval "el => el.dataset.state" e12` |
 | take a screenshot | `screenshot --filename=<name>.png`, or `screenshot e12` for one element |
 | read what the page threw or logged as an error | `console error` |
 | go back or reload | `go-back`, `reload` |
@@ -80,6 +80,62 @@ browser records every data-source call the page makes.
 that call: run `open-page` again first. `page-shot` loads that page fresh
 before each shot, so it shows a write made since. `fit-page` keeps the page as
 it is: after a page write, run `open-page` again before `fit-page`.
+
+**Try a CSS or layout change on a copy first, with
+`mcp__plugin_ua_application-builder__preview_page_draft`, when your tools have
+it.** Load it by that full name in ToolSearch. When nothing comes back, this
+tenant does not have it yet: use `measure-blocks.mjs` below. Give it the page,
+the `steps` you are about to send `apply_page_edits` (the same steps and the
+same `knowledgeTokens`), the `width` and `height`, and in `measure` each part
+with only the keys you need: `styles` to read, `rules` to explain. It applies
+the steps to a copy, saves nothing, and draws the stored page and the copy side
+by side, with the app's and the page's own code and the page's data. It answers
+one short line per part: its `box`, each style you asked for, and the rule that
+wins for each `rules` key. `changed` lists what moved as `part path: before ->
+after`, and `notes` says when a part or the page is wider than the window. Read
+the answer as it comes; it is short, so do not write a script to cut it. When
+it shows what you want, send the same steps to `apply_page_edits`. It cannot
+click, type, hover or wait: for a hover, focus or typed state, use
+`measure-blocks.mjs`.
+
+**Measure parts of the page, and try CSS before you save it, with
+`measure-blocks.mjs`.** One call answers what a hand-written `eval` script
+answers, for any number of parts at once: each part's box, its computed style,
+its parents, the gaps between its children, every rule that sets a value and
+which one wins, CSS variables, `::before` and `::after`, text lines and
+clipping, the space to the window's edges, and a screenshot. A part is a
+block id, `text:<words>` for the element that shows those words (`text:Save
+order`), or a CSS selector. Do not write a `dom.js`, a wrapper script or a
+`### Result` parser: run this. `box` is from the window's top-left; `at` is
+from the app's (or `--root`'s) top-left, below any app bar.
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/skills/web-loops/web-browser/scripts/measure-blocks.mjs" --browser <browser> --width 375 --height 812 --fill-frame --target b_form --target "save=text:Save order" --parents --gaps --rules padding-bottom
+node "${CLAUDE_PLUGIN_ROOT}/skills/web-loops/web-browser/scripts/measure-blocks.mjs" --browser <browser> --target b_form --block-css b_form=<work folder>/form.css --page-file <saved page file>
+node "${CLAUDE_PLUGIN_ROOT}/skills/web-loops/web-browser/scripts/measure-blocks.mjs" --browser <browser> --request <work folder>/measure-request.json --out <work folder>/measure-answer.json
+```
+
+Write each call out whole, as above: zsh does not split a command kept in a
+shell variable.
+
+- **Draft CSS** goes in for that one measure and comes out after, and the
+  answer lists what changed, before and after. Give it the file you are about
+  to write: `--header <page header html>`, `--args <apply_page_edits args
+  file>`, `--block-css <id>=<file>` or `--css [<style id>=]<file>`. With
+  `--page-file` (the file `entity context page … --save` wrote), a block's draft
+  replaces that block's saved rules; it says when the file is older than the
+  page on screen. Without `--keep-draft` the draft is out when the call
+  ends; `--style-tags` then lists no `nebula-draft-*` tag.
+- **A state first:** `--request` takes steps (click, fill, type, press, hover,
+  focus, scroll, `waitFor` a part, an attribute or a text, `pauseAnimationsAt`
+  a moment) and a `watch` that records a part's changes while they run, so a
+  state that lasts under a second is still seen.
+- **The answer is short: one line per part, with the values you asked for and
+  the rule that won.** Read it as printed. Never write a script to parse it.
+  `--out <file>` also saves every field there, for a value the line leaves out.
+  `notes` says when a part matched nothing or is wider than the window (the
+  page did not lay out at that width). `--help` lists every flag and the
+  request's shape.
 
 **A task that tests a camera or microphone block** (CopilotVoice,
 CopilotVideo, a camera or dictation block): open the page with
@@ -199,9 +255,9 @@ Each `--input <name>=<value>` goes on the last `open-page` URL as a query
 value. The preview reads a page input from the query value of its name, when
 the page's input schema names it. page-shot loads the page fresh with them,
 checks it landed as `open-page` does, shoots, and adds `inputs` to its JSON.
-The next shot in that browser keeps them. Whether a module opened at
-`…/preview/module/<id>` reads them is not known yet: if its shot still shows
-no data, say so in `unverified`.
+The next shot in that browser keeps them. A module opened at
+`…/preview/module/<id>` may not read them: if its shot still shows no data,
+say so in `unverified`.
 
 1. Read both files. For each region of your message's Design, write what you
    see of it in `seen`: where it sits, how much room it takes, whether all
@@ -241,7 +297,7 @@ app's live address opens without one.
    also reached the way a person reaches it: open the page before it and
    click the link. A value the link sets is missing on a direct load, and a
    value a direct load sets can be missing after the link, so one way alone
-   passed a table that showed 0 rows when reached through the app.
+   can pass a table that shows 0 rows when reached through the app.
 2. **Drive the step that calls the automation.**
    ```bash
    B="${CLAUDE_PLUGIN_ROOT}/skills/app-verify/scripts/browser.mjs"

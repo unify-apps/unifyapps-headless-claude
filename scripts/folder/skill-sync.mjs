@@ -1,5 +1,5 @@
 /**
- * Keeps `.claude/skills/` in step with the skills linked straight to the
+ * Keeps the folder's skills folder (`.claude/skills/`, or `.unifyapps/skills/` in the UnifyApps app) in step with the skills linked straight to the
  * solution, so a session opened in this folder can load one with the Skill
  * tool the same way it loads a builder's own skills here, or the person can
  * type it: each one is written user-invocable and shows in the `/` menu.
@@ -8,8 +8,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { makeApi, makeDownload } from '../platform/ua-tenant.mjs';
 import { SKILL_ENTITY, syncLinkedSkills } from '../platform/skills.mjs';
+import { folderSkillsDir } from './host-files.mjs';
 
-export const CLAUDE_SKILLS_DIR = '.claude/skills';
 
 /** The ids of the solution's `solution_linked_assets` rows whose `asset_class` is a skill, not removed. */
 export function linkedSkillIds(assets = []) {
@@ -20,7 +20,7 @@ export function linkedSkillIds(assets = []) {
 }
 
 /**
- * Fetches those skills into `<cwd>/.claude/skills/` and removes any folder a
+ * Fetches those skills into that folder and removes any folder a
  * solution-link sync wrote that is no longer linked.
  *
  * Never runs under `UA_FAKE=1` or with no tenant: `readSkill` is a direct
@@ -38,7 +38,7 @@ export async function syncSolutionSkills({ cwd, tenant, solutionId, assets = [] 
   const empty = { written: [], removed: [], flagged: [], failed: [] };
   if (process.env.UA_FAKE === '1' || !tenant) return empty;
   try {
-    const root = path.join(cwd, CLAUDE_SKILLS_DIR);
+    const root = path.join(cwd, folderSkillsDir());
     fs.mkdirSync(root, { recursive: true });
     const api = makeApi({ tenant });
     const download = makeDownload({ tenant });

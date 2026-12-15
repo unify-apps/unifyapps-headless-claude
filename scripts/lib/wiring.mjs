@@ -102,7 +102,10 @@ export function buildWiring(snapshot = {}) {
           edges.push({ from: from(label), to: target(ENTITY_KINDS.AUTOMATION, inputs.automationId), via: EDGE_VIA.DATA_SOURCE, fields: fieldsReadFrom(source.id, context) });
         }
         if (typeof inputs.object_type === 'string' && inputs.object_type) {
-          edges.push({ from: from(label), to: target(ENTITY_KINDS.OBJECT, inputs.object_type), via: EDGE_VIA.STORAGE_READ, fields: [] });
+          // A page's create or update writes the object, as an automation node does; with no operation named, it reads.
+          const operation = String(asObject(asObject(source?.properties).context).resourceName ?? '').replace(`${STORAGE_APP}_`, '');
+          edges.push({ from: from(label), to: target(ENTITY_KINDS.OBJECT, inputs.object_type),
+            via: !operation || READ_OPERATION.test(operation) ? EDGE_VIA.STORAGE_READ : EDGE_VIA.STORAGE_WRITE, fields: [] });
         }
       }
       // No event action runs an automation by itself: a block event or a data

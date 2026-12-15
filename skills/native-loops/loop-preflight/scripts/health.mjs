@@ -42,8 +42,11 @@ const RETRIABLE = new Set([STATUS.TENANT_5XX, STATUS.BRIDGE_DOWN]);
 const CODE_STATUS = {
   NOT_STARTED: STATUS.NOT_STARTED, NO_SOLUTION: STATUS.NOT_STARTED, AUTH_EXPIRED: STATUS.AUTH_EXPIRED,
   NO_SESSION: STATUS.AUTH_EXPIRED, PLATFORM_UNREACHABLE: STATUS.BRIDGE_DOWN,
+  // A slow secret store on a busy machine: still signed in, so wait and retry.
+  SIGN_IN_READ_FAILED: STATUS.BRIDGE_DOWN,
 };
-const CODE_ACTION = { RESTART_NEEDED: 'type /reload-plugins' };
+const CODE_ACTION = { RESTART_NEEDED: 'type /reload-plugins',
+  SIGN_IN_READ_FAILED: 'wait a minute and run it again; do not sign in again' };
 const BRIDGE_TEXT = /fetch failed|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|socket hang up|network error/iu;
 const SERVER_TEXT = /\bHTTP\s*5\d\d\b|\bstatus\s*5\d\d\b|\b5\d\d\b.{0,40}(?:error|tenant|server)|Internal Server Error|Bad Gateway|Service Unavailable|Gateway Time-?out/iu;
 

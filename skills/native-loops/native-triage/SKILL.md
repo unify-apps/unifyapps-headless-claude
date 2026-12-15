@@ -13,7 +13,7 @@ allowed-tools: Bash(node:*), Bash(bash:*), Read, Write, Edit, Agent, Skill, AskU
 Runs once: turns a client's issue list, a QA or PM sheet, tickets on a board,
 or a dry run of a MOBILE app on another environment into issues with one
 layer and one owner each, then (on a yes) hands the issues owned here to
-`/ua:native-fix-loop`.
+`ua:native-fix-loop`.
 
 ## Run it
 
@@ -21,7 +21,7 @@ layer and one owner each, then (on a yes) hands the issues owned here to
    `triage`): the platform, health, resume, the run folder, the impact
    analysis, the device queue, the board and the run log come from there.
    On a WEB app (`loops platform` answers it), say
-   "This is a WEB app. Use /ua:app-fix-loop with the list; its find-issues way in triages it." and stop.
+   "This is a WEB app. Use /ua:repair-loop with the list; its find-issues way in triages it." and stop.
 2. Then the steps below, in order.
 3. Finish as the orchestrator's § Finish says, with the outputs below.
 
@@ -75,7 +75,7 @@ is released, and nothing changed on either environment.
 `Needs a person on the client side`, `Migration gaps` and
 `Decided, not changed` for the person. The issues owned here (`page`, `module`,
 `card`, `platform`, `automation`) are also in `issues/merged.md` for
-`/ua:native-fix-loop`, where an issue an automation owns becomes an
+`native-fix-loop`, where an issue an automation owns becomes an
 automation job: saved and test-run as a draft, deployed once its test run
 passes. A `needs repro` item the person picks goes to the fix loop's
 reproduce stage as a reported issue.
@@ -83,4 +83,4 @@ reproduce stage as a reported issue.
 ## Approvals
 
 The run settings (the rules, once), the fix approval. Write-back to the source happens only
-after a fix passed, in `/ua:native-fix-loop`, through the write-back approval.
+after a fix passed, in `native-fix-loop`, through the write-back approval.

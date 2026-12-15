@@ -1,6 +1,7 @@
 ---
 name: app-test-signoff-loop
-description: "Verifies the bug tickets of a UnifyApps app that a developer has fixed and deployed and handed back for testing — finds the test cases each ticket names, runs exactly those on the platform, and writes the verdict for the ticket: every case green is a done verdict with a comment naming the run; a case failing for the ticket's own reason is a QA Rejected verdict with the evidence; a case failing for a different reason means the root cause is gone and the new failure is handed to the triage loop, then to the ticket loop, for a ticket of its own. No person is asked after kickoff. The person starts it by typing the slash command with the app URL, optionally naming the tickets."
+description: "Verifies the bug tickets of a UnifyApps app that a developer has fixed and deployed and handed back for testing — finds the test cases each ticket names, runs exactly those on the platform, and writes the verdict for the ticket: every case green is a done verdict with a comment naming the run; a case failing for the ticket's own reason is a QA Rejected verdict with the evidence; a case failing for a different reason means the root cause is gone and the new failure is handed to the triage loop, then to the ticket loop, for a ticket of its own. No person is asked after kickoff. Use when /ua:test-loop run hands it a ticket and the app URL, or the person asks to verify an app's fixed tickets."
+user-invocable: false
 ---
 
 # Verify tickets — did the fix land?
@@ -16,11 +17,12 @@ script's, never a reading of the screenshot.
 
 ## Where it runs
 
-In the main Claude session, by command:
+In the main session, loaded with the Skill tool in one of these forms. A
+person reaches it through `/ua:test-loop run <ticket>`.
 
-- `/ua:app-test-signoff-loop for <app URL>` — every ticket the ledger
+- `ua:app-test-signoff-loop for <app URL>` — every ticket the ledger
   holds for the app.
-- `/ua:app-test-signoff-loop <ticket key>[, <ticket key>…] for <app URL>`
+- `ua:app-test-signoff-loop <ticket key>[, <ticket key>…] for <app URL>`
   — only those tickets, whatever their status.
 
 It needs the `app-testing` bridge; no browser. The session must be signed
@@ -124,11 +126,11 @@ line: the report names it, and the next firing takes it again.
 
 When any ticket's verdict is `changed`, or any case outside the tickets
 failed in the re-run, the run has new reds that are nobody's ticket yet:
-start `/ua:app-test-triage-loop <runId> for <app URL>` on this run,
-and when its judge has passed, `/ua:app-test-ticket-loop --from <its
-firing id> for <app URL>`, which groups the new reds by root cause and
-asks the person before writing them. Both are the same commands a person would
-type; this loop adds nothing to them. A `rejected` verdict hands nothing
+load `ua:app-test-triage-loop` with the Skill tool and follow it, with
+`<runId> for <app URL>`, on this run. When its judge has passed, load
+`ua:app-test-ticket-loop` the same way, with `--from <its firing id> for
+<app URL>`, which groups the new reds by root cause and asks the person
+before writing them. Both run as written; this loop adds nothing to them. A `rejected` verdict hands nothing
 over: the ticket is back with the developer.
 
 ### 6. Report
@@ -168,4 +170,4 @@ hold the rest.
 
 ## Self-review
 
-Before the closing summary, the loop orchestrator's shared self-review rules (its self-review reference): `node "${CLAUDE_PLUGIN_ROOT}/skills/native-loops/loop-orchestrator/scripts/loops.mjs" signals finish --run <firing folder> --json`, `<firing folder>/self-review.md` (what in this loop's text, scripts or tools made the run slower or wrong, from the run's files), each record it says is due named in the summary with an offer of `/ua:give-feedback` (nothing is sent unless the person runs it), and the summary's last line, `Loop review: …`. The same command's `signals add` records a signal during the run.
+Before the closing summary, the shared [self-review](../../loop-kit/rules/self-review.md) rules: `node "${CLAUDE_PLUGIN_ROOT}/loop-kit/loops.mjs" signals finish --run <firing folder> --json`, `<firing folder>/self-review.md` (what in this loop's text, scripts or tools made the run slower or wrong, from the run's files), each record it says is due named in the summary with an offer of `/ua:give-feedback` (nothing is sent unless the person runs it), and the summary's last line, `Loop review: …`. The same command's `signals add` records a signal during the run.

@@ -100,6 +100,7 @@ These read and write the platform's own stored types, such as the Ontology recor
 - **`save_entity_records`** — `entityType` + `edits`: `create` with `properties`, `update` with `operations` (`SET`, `UNSET`, `ADD_TO_SET`, `REMOVE_FROM_SET`). Every edit is checked first, and one problem refuses the whole batch. Run it with `dryRun: true` first. It never deletes: a delete also removes what hangs off a record, so it is left to the person, in the platform screens.
 - **Environment variables are not read or written here.** `get_entity_records` and `save_entity_records` refuse `e_env_variables`: read them with `get_env_variables` (`env-variables`). Creating, changing, sharing or deleting one is an `env-variable` task for `fde-agent`.
 - **`find_users_and_groups`** — `users` and `groups`. Gives the ids of platform users (by email, id or exact name) and groups (by id or exact name). Call it before any write that names a person or a group, such as a record field that holds a user id. Prefer an email: a name can match more than one person.
+- **`list_workspaces`** and **`get_workspace`** — the workspaces this person can open (`query`, `limit`, `offset`), and one by `workspaceId`; Global is `0`. Use them to answer which workspaces exist or to check an id the person gave. `found: false` means this person cannot open it: ask which workspace they mean instead of building there.
 
 ## Object schema format — get this right or records will not save
 

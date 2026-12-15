@@ -52,8 +52,13 @@ Stored at `additional.customCSS`, a CSS string. Write it with
    card that lifts but does nothing tells a lie.
 9. **A rule styles the element it matches.** A composite block (a table, a
    file uploader, a checkbox) has inner parts with their own classes. A rule
-   on the block's root does not reach their text. Look in the browser before
-   you say a CSS change worked.
+   on the block's root does not reach their text. Look before you say a CSS
+   change worked. `preview_page_draft`, when your tools have it, tries your
+   CSS on a copy of the page and answers an inner part's computed style and
+   the rule that won, without saving. `measure-blocks.mjs` does the same in
+   your browser, and also reaches a hover, focus or typed state. Both are in
+   app-verify's [browser walk](../../app-verify/references/browser-walk.md)
+   § Your browser.
 10. **No raw colour when the app has a look.** When the app has a look
     ([app-look.md](app-look.md)), in its theme or its header, write `var(--ds-primary)`,
     `var(--ds-surface)` and the rest, and `color-mix(in srgb,
@@ -80,8 +85,43 @@ the `update_page_settings` step of `apply_page_edits`: send
 `customCode.header`, `customCode.footer` or both. A side you leave out is
 kept, and `null` clears one side. Sheet: `concepts/pages/custom-code`.
 
+**Change a side with `edits`, and never resend a whole side to change one
+rule.** A side may be `{"edits": [...]}` instead of its text, here and in
+the app's custom code below:
+
+| Edit | What it does |
+|---|---|
+| `{"op": "add_tag", "id", "text", "tag"?}` | adds `<style id="…">text</style>` at the end (`"tag": "script"` for a script) |
+| `{"op": "replace_tag", "id", "text", "sha256"}` | sets the inside of the `<style>` or `<script>` with that id |
+| `{"op": "remove_tag", "id", "sha256"}` | removes that tag |
+| `{"op": "replace_text", "find", "text"}` | swaps text that is there exactly once |
+
+So give every `<style>` you write an `id` that says what it styles, and
+change it later by its id. Send edits in a call of their own: one
+`update_page_settings` step holding only `customCode`, or only the
+`customCode` values. Every tag no edit names is kept byte for byte, and an
+edit already in the text changes nothing. Such a call names no version:
+when another builder saves in between, the edits are applied again to what
+is stored, so builders working on different tags of one page do not clash.
+
+**Send the `sha256` of the tag you read with every replace and remove
+edit.** It is the sha256 of the whole tag as stored, from `<style`
+or `<script` to its closing tag. `get_page_outlines {view: "settings"}` and
+`get_app_settings {panel: "customCode"}` list it per side in
+`customCodeTags`, by tag id. When another builder changed that tag since
+you read it, the call is refused with nothing written and names the tag:
+read it again and redo only your change on what is there now. Without
+`sha256`, the later of two edits to one tag wins and the other is lost.
+
+The reply's `customCode` says per side which ids `changed`, the stored
+`length` and `sha256`, and `tags`: each tag's id and `sha256` as stored
+now, so your next edit to that tag needs no new read. A refusal names the edit by its number, such as
+`customCode.header.edits[1]`. Edits work on every tenant, even where the
+`concepts/pages/custom-code` sheet does not list them yet.
+
 1. **Read it first** with `get_page_outlines {view: "settings"}`. The header
-   may already hold font `@import` rules, and replacing it drops them.
+   may already hold font `@import` rules and other builders' tags: an edit
+   changes only its own tag, a whole side replaces them all.
 2. **`header` goes at the end of `<head>`**, before the page paints: a
    `<style>` block, a font `<link>`, a `<meta>`. **`footer` goes last in
    `<body>`**: a widget that needs the page to exist first.
@@ -102,9 +142,11 @@ kept, and `null` clears one side. Sheet: `concepts/pages/custom-code`.
    and undo timers and listeners on the `__CLEANUP__` window event.
 6. **A page embedded in another page brings its code along.**
 7. **A page has no `htmlAttributes`.** Only the app record has them.
-8. **Prove the write** with `get_page_outlines {view: "settings"}`. A side
-   over 2000 characters comes back as its length and sha256: compare them
-   with the text you sent. A shorter side comes back whole: compare the text.
+8. **Prove the write.** After edits, the reply's `customCode` holds per side
+   the stored `sha256`, or the reply says `unchanged: true`. Read
+   your tag back with `get_page_outlines {view: "settings"}` and `fullValues`
+   when the task needs the text itself. A whole side over 2000 characters
+   comes back as its length and sha256: compare them with the text you sent.
 
 ## App header, footer and HTML attributes
 
@@ -113,14 +155,25 @@ htmlAttributes}`. Written with `update_app_settings {appId, panel:
 "customCode", values: {…}}`; put a long value in its `argsFile`, made with a
 script. Sheet: `concepts/interface-record/custom-code`.
 
-1. **It changes every page.** It is in scope when your message carries the
-   app's `App look:` line (the app's `app` task stores it), or
-   when the task is about the app's look; otherwise report
-   `needs_confirmation`. The look block, used on a tenant without the theme
+1. **It changes every page.** It is in scope in two cases:
+   - your message carries the app's `App look:` line (the app's `app` task
+     stores it), or the task is about the app's look;
+   - the task puts the same script, font or `<style>` on 3 or more pages.
+     It goes here once, not into each page's header, so the next change to
+     it is one write. Make it do nothing on pages that do not use it: key
+     the CSS to a `data-*` attribute those pages set, and let the script
+     act only on elements that ask for it.
+
+   Otherwise report `needs_confirmation`. When you find the same code
+   already copied into 3 or more page headers, say so in your report and
+   name the pages: moving it here is a change of its own. The look block, used on a tenant without the theme
    tools, and the script that builds it are in [app-look.md](app-look.md).
-2. **Send `header` and `footer` together.** The builder's own save writes
-   both every time, so a write with one side can clear the other. Read what
-   is stored, keep it, add your part, and send both.
+2. **Change it with `edits`**, as for a page above:
+   `update_app_settings {appId, panel: "customCode", values: {header: {edits: [...]}}}`.
+   A side you leave out is kept, and so is `htmlAttributes`. Every page save
+   moves the app record's version, so a whole header sent with a version
+   clashes often; edits name no version and are applied again when someone
+   saves in between.
 3. **Read what is stored** with `entity context app <interfaceId> --save
    --json` and look at `properties.customCode` in the saved file. No key
    means nothing is set.
@@ -150,6 +203,11 @@ same HTML attribute, such as `{"key": "data-look", "value": "lift-card"}`.
 Then write the rule once: in the page header for one page, or in the app
 header for every page, as `[data-look='lift-card']:hover { … }`. One block's
 own look still goes in that block's CSS.
+
+Add a `data-*` attribute only for a CSS rule that selects on it. One that
+only a script reads, or that nothing reads, is weight on every block that
+carries it. A script that finds blocks by attribute to draw rows, bars or a
+chart into them is drawing what a Chart, Repeatable or Table block draws.
 
 ## Mobile apps
 

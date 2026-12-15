@@ -149,6 +149,50 @@ export async function refreshInterfaceCache(home, service, interfaceIds, { cache
   return { refreshed, stale, managedKeys };
 }
 
+// A package is an app record that holds other apps. Each app inside it names
+// the package as its `parentInterfaceId`, and the package record names none of
+// them, so a solution that links a package owns its apps without a link row of
+// their own. Only applications and global modules can be moved into a package;
+// a template component can name one too, and is not an app.
+const PACKAGE_APP_TYPES = new Set(['application', 'module']);
+
+function packageFile(home, packageId) {
+  const root = assertHome(home);
+  return assertLocalPath(path.join(root, 'entity-manifests', 'packages', `${safePart(packageId, 'package ID')}.json`), root);
+}
+
+/** The ids of the apps the last refresh found inside this package, or null when it never listed them. */
+export function readPackageApps(home, packageId) {
+  const file = readJsonFile(packageFile(home, packageId), null);
+  if (file?.schemaVersion !== MANIFEST_SCHEMA_VERSION || file.packageId !== packageId || !Array.isArray(file.apps)) return null;
+  return file.apps.filter(id => safePartPattern.test(String(id ?? '')));
+}
+
+/**
+ * Lists the apps inside each package from the tenant and writes the list down,
+ * so a reader with no tenant knows which apps the solution holds. A package the
+ * tenant would not list keeps the list it had and is answered in `stale`, so its
+ * apps are still refreshed rather than dropped from the folder.
+ */
+export async function listPackageApps(home, service, packageIds) {
+  const appIds = [], stale = [];
+  for (const packageId of [...new Set(packageIds)]) {
+    try {
+      const records = await service.listPackageApps(packageId);
+      const apps = [...new Set(records
+        .filter(record => PACKAGE_APP_TYPES.has(record?.properties?.type) && record.properties.parentInterfaceId === packageId)
+        .map(record => record.id)
+        .filter(id => safePartPattern.test(String(id ?? ''))))];
+      atomicFile(packageFile(home, packageId), `${JSON.stringify({ schemaVersion: MANIFEST_SCHEMA_VERSION, packageId, listedAt: new Date().toISOString(), apps }, null, 2)}\n`);
+      appIds.push(...apps);
+    } catch (error) {
+      appIds.push(...(readPackageApps(home, packageId) ?? []));
+      stale.push({ id: packageId, type: 'e_interface', reason: `its apps could not be listed: ${error?.message ?? 'read failed'}` });
+    }
+  }
+  return { appIds: [...new Set(appIds)], stale };
+}
+
 export function markCachedPageDirty(home, interfaceId, pageId) {
   const manifest = readInterfaceManifest(home, interfaceId);
   const page = manifest?.members.find(member => member.id === pageId && member.entityType.includes('component'));

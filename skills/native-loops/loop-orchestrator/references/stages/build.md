@@ -66,8 +66,19 @@ instead, which uses this stage's plan shapes.
 5. **Propose.** Zen: `ua plan propose --file <spec> --tasks-file <tasks> --preview --mode zen --json`;
    Sonic: `ua plan propose --request "<as typed>" --task '<json>' --mode sonic --json`.
    Then the plan approval, then `--save --hash <hash>` and `ua plan start <planId> --json`.
+   Then `loops run plan --run <R> --plan <planId>`: the finish gate reads the plans from `board.json`.
 
 ## Build it
+
+Load `ua:loop-test-data` whenever a task writes test rows: a test makes its
+own rows, and a row that stays is left in a final state the app ignores
+(ended, closed), never open, live or paused, with every row left behind listed
+in the report ([test data](../../../../ua-change/references/task-kinds.md#facts-every-body-follows)).
+A row a test needed open, live or paused is recorded `live` in the manifest and
+ended (or deleted) by [seed](../../../loop-test-data/references/seed.md) step 7
+before the run finishes.
+The person gets one delete question for them at the end, as
+[approvals](../approvals.md) § Rules for every approval says.
 
 `ua:ua-change` § Run a plan, as written: copy every `Agent(...)` call
 the run loop prints, answer `R.ask` with `AskUserQuestion`, `R.needsYes` with
@@ -83,7 +94,10 @@ builder loads `ua:app-native`, `ua:app-design`, `ua:app-craft` and
 orchestrator never loads them. Log every
 dispatch with its full prompt. Builder refusals and builder-UI steps leave by
 the [fix stage](fix.md)'s main-session and manual-step jobs. `drift.mjs check`
-after every batch on every page the plan touches.
+after every batch on every page the plan touches. Each builder's or reviewer's
+`plan report`, and each `plan revise`, prints the run's `Live count` block (it
+counts the plan's tasks); put it in chat as printed, and after a check job run
+`loops board` ([execution](../execution.md) § After each job).
 
 When the plan's run loop says "Run the page quality pass", run
 `ua:app-page-quality` as it says. When it reaches `plan finish`, go on
@@ -133,8 +147,9 @@ cached `null`): `ua cache app <appId> --refresh --json`, and on WEB also
    When the requests are done or failed, the orchestrator's § Finish writes
    and opens the sheets (one per page, and an overview of every page when
    there are two or more); the closing summary lists their paths.
-5. **Finish.** `ua plan finish <planId> --json` once every page passed or
-   was accepted, then `plan get` and its entity table. `feature upsert` for a
+5. **Finish.** `loops run finish --run <R>` passes first (every built page has
+   its page-review and device checks, or the person accepted the gap), then
+   `ua plan finish <planId> --json`, then `plan get` and its entity table. `feature upsert` for a
    new page. No app publish and no publish question: everything stays a draft,
    and the closing summary says a client build sees it only after the person
    publishes.
@@ -242,18 +257,20 @@ the design width (1440), and 375 only when the design has a frame at 375.
 ### A code app
 
 `loops platform` answered `kind: code`: the app is a Code Builder app, a
-React app whose source lives in git. Every page job goes to
+React web app or an Expo phone app whose
+source lives in git. Every page job goes to
 `ua:code-app-agent` (its brief as `agents/code-app-agent.md` takes it: the
 plan task, the branch, the acceptance lines), never to `ua:app-agent`. The
 config-side proofs of a no-code page do not exist for it: no `page-audit`,
 no drift snapshot, no `cache blocks` read-back and no `task-lint` config
-trap; the agent's report carries the source it changed, a clean `tsc -b` and
+trap; the agent's report carries the source it changed, its clean local build and
 the engine's green push, and that report is the read-back. The browser-side
 checks run unchanged on the engine's preview route
 (`https://<host>/agent-api/preview/b/<appId>/main`, the `previewUrl` the
 push answers): `open.mjs --url <that route> --width <w>` lands on it like a
 no-code draft. `loops impact` reads no routes from a checkout, so every page
-of the app is in scope. Publish only on a yes, through `publish_code_app`.
+of the app is in scope. Publish only on a yes, through `publish_code_app`; a MOBILE code app is
+never published: the person releases it in UnifyApps.
 
 ## Done when
 

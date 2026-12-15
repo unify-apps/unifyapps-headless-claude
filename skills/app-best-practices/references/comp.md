@@ -2,7 +2,7 @@
 
 Tables, repeatables, forms, charts, cards and Copilot used the way they are built to be used.
 
-218 rules: P0 9, P1 71, P2 110, P3 28.
+219 rules: P0 9, P1 72, P2 110, P3 28.
 
 ## Contents
 
@@ -88,6 +88,7 @@ Tables, repeatables, forms, charts, cards and Copilot used the way they are buil
 - Add Table bulk actions only with MULTIPLE row selection; SINGLE or NONE never shows the bulk bar.
 - Fill every Tab's panel; a tab left on __PLACEHOLDER__ shows a blank panel.
 - Write every Timer value in milliseconds and the mode as a bare string, re-setting start and end when switching mode.
+- Put a glyph in an Icon block with a `get_icon_options` name. Only when no name fits, use an icon from the app's own library (`get_custom_icon_options`), or add your SVG to it with `upload_custom_icons` and write the `url` it returns into `content.icon`. On a tenant without those tools, upload the SVG with `upload_public_file` and write its `https` link, and tell the person to add it under App Settings > Custom Icons to pick it again. A raw `<svg>` string draws nothing. Put a picture in an Image block. Never write `<svg>` markup into a Typography's content.value: it bloats the config past reading and ignores the theme.
 - Write controlMediaUploads maxFileSize in megabytes; a byte count means no limit.
 - Don't use pickFromGallery on web; it throws there, use uploadFiles. (web only)
 - Include an image type in supportedFileTypes on capturePhoto, or every captured photo is rejected.

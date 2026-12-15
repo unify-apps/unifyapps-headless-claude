@@ -152,9 +152,8 @@ not improvise a workaround through another surface.
 
 ## What has been checked, and what has not
 
-**No tool here has ever run.** The `api-gateway` server does not exist, so
-nothing in `## The tools` works today, and the steps above have not been carried
-out end to end.
+**The `api-gateway` server serves every tool in `## The tools`.** The steps
+above have not yet been carried out end to end.
 
 **The rules were checked against the platform's behaviour.** That covers how
 each method signs a caller in, what makes a new key, what a caller may reach,

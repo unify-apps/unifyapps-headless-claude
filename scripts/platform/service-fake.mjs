@@ -6,6 +6,7 @@
 //   UA_FAKE_CREATE_FAIL=a,b      creating these types answers HTTP 500
 //   UA_FAKE_LOG=<file>           each call is appended to this file, one line each
 //   UA_FAKE_RECORD_CUT=1         a created nebula_session keeps only half its remarks and drops transcriptStats.parts
+//   UA_FAKE_WORKSPACES=194:Ops   the tenant workspaces this person may open, as id:name pairs (none when unset)
 // `apps` in the store file seeds the apps it serves, as `{ [appId]: { tree, entities } }`.
 import fs from 'node:fs';
 import os from 'node:os';
@@ -14,6 +15,17 @@ import { UaError, normalizeTenant, LIFECYCLE_TYPES } from '../lib/contracts.mjs'
 import { fileEntityApi } from './entity-store.mjs';
 
 const list = (value) => String(value ?? '').split(',').map(item => item.trim()).filter(Boolean);
+
+/** The workspace lookup a fake tenant answers, in the shape the platform's `/api/lookup` gives. */
+export function fakeWorkspaceLookup(body) {
+  const query = String(body?.query ?? '').trim().toLowerCase();
+  const objects = list(process.env.UA_FAKE_WORKSPACES).map((pair) => {
+    const at = pair.indexOf(':');
+    return at < 0 ? { id: pair, name: `Workspace ${pair}` } : { id: pair.slice(0, at), name: pair.slice(at + 1) };
+  }).filter((workspace) => !query || workspace.name.toLowerCase().includes(query));
+  const offset = Number(body?.page?.offset ?? 0), limit = Number(body?.page?.limit ?? 100);
+  return { response: { objects: objects.slice(offset, offset + limit) } };
+}
 export function fakeEntityApi(host, options = {}) {
   const home = options.home ?? process.env.UA_HOME ?? path.join(os.homedir(), '.unifyapps-solutions');
   const file = path.join(home, 'session', 'fake', `${normalizeTenant(host)}.json`);
@@ -151,5 +163,11 @@ export function fakeEntityReads({ host, api, retry = (operation) => operation() 
     return { tree, entities: Object.values(changes?.entityTypeVsEntities ?? {}).flatMap((byId) => Object.values(byId ?? {})) };
   };
 
-  return { getVersioned, getDefinitions, getAppEntities };
+  // The apps inside a package, as `get_entity_records` answers a `where` on `parentInterfaceId`.
+  const listPackageApps = async (packageId) => {
+    const answer = await read(`/api/entity/e_interface`, { filter: { field: 'properties_parentInterfaceId', op: 'EQUAL', values: [packageId] }, page: { limit: 100 } });
+    return Array.isArray(answer?.objects) ? answer.objects : [];
+  };
+
+  return { getVersioned, getDefinitions, getAppEntities, listPackageApps };
 }

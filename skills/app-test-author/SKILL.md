@@ -36,7 +36,8 @@ heal, update or reconcile UI test cases for an app.
   After 10 minutes with no browser call the browser closes, and the next
   call reopens it on a blank page: navigate back to where you were, and sign
   in again if the app asks. Its browser is Playwright's Chrome for Testing, a
-  separate app from the person's Chrome, so their links never open in it.
+  separate app from the person's Chrome, so their links never open in it, or
+  the Chrome or Edge on this computer when that cannot be downloaded.
   Before the first `browser_*` call, run
   `node "${CLAUDE_PLUGIN_ROOT}/skills/app-verify/scripts/browser.mjs" --install`
   once: it installs that browser when it is missing (about 100 MB, once per
@@ -175,7 +176,10 @@ platform screen URL is known, call `list_test_users` on it:
   user which one to use (name + username, via AskUserQuestion), navigate the
   browser to the app's login page, pre-fill the username/email field, and ask
   the end user to type only the password in the browser window; continue
-  once the session is signed in. Never ask for the password in chat.
+  once the session is signed in. Never ask for the password in chat. While
+  the `app-testing` tools serve `mint_test_user_session`, the platform path
+  signs the user in instead — no password typed and no window opened
+  (`app-test-create-loop/references/sign-in.md`, _The platform path_).
 - Once signed in, resolve the user id (`local-adaptations.md`, _Resolving
   the user id_), and check it is a test user of the subject's pool before
   the browser opens anything else: `list_test_users` with `userIds: [<that

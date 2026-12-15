@@ -35,8 +35,7 @@ Replaces the reproduction of the old fix-bug loop.
 - An issue with no screen to tap (an email not sent, a nightly sync that
   fails, a record a schedule should change): § No screen, with no device.
 - A request for something new ("add analytics", "make the list live") is
-  not an issue: say so in one line and offer `/ua:native-build-loop` (on a
-  WEB app `/ua:app-build-loop`) from a description.
+  not an issue: say so in one line and offer `/ua:build-loop <description>`.
 
 The reproduce agent is one background `general-purpose` agent per issue
 (`Agent(subagent_type: "general-purpose", run_in_background: true, description: "reproduce <issue id>", prompt: <brief>)`).

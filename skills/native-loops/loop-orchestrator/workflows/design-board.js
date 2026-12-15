@@ -1,7 +1,7 @@
 export const meta = {
   name: 'design-board',
   description: 'Capture several Figma frames into the loops Figma cache and the solution design store through fresh-context ua:design-capture agents, one frame at a time when the seat is rate-limited',
-  whenToUse: 'The design intake stage of /ua:native-build-loop, fix or audit, when the person gives more than one Figma frame.',
+  whenToUse: 'The design intake stage of ua:native-build-loop, fix or audit, when the person gives more than one Figma frame.',
   phases: [
     { title: 'Capture', detail: 'one ua:design-capture agent per frame; the results never enter this session' },
     { title: 'Summarise', detail: 'paths, sizes and rate limits per frame' },

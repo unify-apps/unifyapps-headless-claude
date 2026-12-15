@@ -10,7 +10,7 @@
  * `fetchUserIdentity` answers `null` rather than throwing.
  *
  * WHICH ENVIRONMENT: the production refusal that used to live here now runs on
- * the server (the `enable_nebula_tools` tenant flag gates the llm-tools MCP
+ * the server (the tenant's NEBULA_MCP_TOOLS module gates the llm-tools MCP
  * routes; direct platform calls are ungated). `knownEnvironment` still reports
  * what a tenant answered, for display, but nothing in this file blocks a
  * request on it.
@@ -112,7 +112,8 @@ export async function fetchUserContext(host, { cookie, extraCookies, fetchImpl }
     // The fake platform has no tenant to ask. These are test switches, not an
     // escape: they do nothing unless the whole platform is already faked.
     if (process.env.UA_FAKE_AUTH === 'dead') throw new UaError('AUTH_EXPIRED', undefined, { host: tenant });
-    const environment = process.env.UA_FAKE_ENVIRONMENT || 'uat';
+    // `none` fakes a tenant whose answer names no environment.
+    const environment = process.env.UA_FAKE_ENVIRONMENT === 'none' ? '' : process.env.UA_FAKE_ENVIRONMENT || 'uat';
     return remember(tenant, cookieKey, { email: `someone@${tenant}`, userId: '1', name: 'Someone' }, environment);
   }
   const key = `${tenant}:${cookieKey}`;

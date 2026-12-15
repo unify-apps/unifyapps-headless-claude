@@ -327,6 +327,8 @@ function hookMode() {
 }
 
 // Compare real paths: Node resolves the main module through symlinks (~/.claude/skills links), argv[1] does not.
+// Set the exit code and let Node exit on its own: process.exit() right after a write cuts off piped
+// stdout, and a caller reading `queue list --json` through a pipe got only its first 8 KB.
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
   const hook = process.argv[2] === 'hook';
   const node = chosenNode();
@@ -336,20 +338,22 @@ if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.ar
   }
   if (hook) hookMode();
   main(process.argv.slice(2)).then(
-    (code) => process.exit(code),
+    (code) => { process.exitCode = code; },
     (error) => {
       const json = Boolean(process.argv.includes('--json')) || !process.stdout.isTTY;
       if (error instanceof CommandError) {
         if (error.payload) process.stdout.write(`${JSON.stringify(json ? error.payload : { ...error.payload, message: error.message }, null, 2)}\n`);
         process.stderr.write(`${error.message}\n`);
-        process.exit(error.exitCode);
+        process.exitCode = error.exitCode;
+        return;
       }
       if (error.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION' || error.code === 'ERR_PARSE_ARGS_INVALID_OPTION_VALUE') {
         process.stderr.write(`${error.message}\n`);
-        process.exit(EXIT.USAGE);
+        process.exitCode = EXIT.USAGE;
+        return;
       }
       process.stderr.write(`${error.message}\n`);
-      process.exit(EXIT.ERROR);
+      process.exitCode = EXIT.ERROR;
     },
   );
 }

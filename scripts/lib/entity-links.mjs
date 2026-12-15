@@ -25,6 +25,7 @@ export function entityUrl(host, ref = {}, { workspaceId } = {}) {
     case "ai-agent": return `${base}/ai-agents/${id}`;
     case "knowledge-set": return `${base}/knowledge-set/${id}/configuration/sources`;
     case "graph": return `${base}/context-graphs/${id}`;
+    case "pipeline": return `${base}/pipelines/${id}`;
     case "dataset": return `${base}/evaluation/datasets/${id}`;
     case "metric": return `${base}/evaluation/metrics/edit/${id}`;
     case "experiment": return `${base}/evaluation/experiments/${id}/runs`;

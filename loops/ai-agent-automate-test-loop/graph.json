@@ -1,0 +1,19 @@
+{
+  "loop": "ai-agent-automate-test-loop",
+  "about": "The steps of one AI agent piece of a test-loop build run: the agent's approved test cases become an evaluation the run loop can start, a dataset with one item per approved conversation, the metrics that check each expected answer and an experiment binding the agent, the dataset and the metrics, made by the agent-builder through this piece's own plan and read back. The front door (test-loop) does the routing, the requirement, the scope, the approve and the closing summary. It approves no case and starts no experiment. Each step the loop does has its how-to in nodes/<step>.md and writes its proof to R/<piece>/proofs/<step>.json.",
+  "builds": ["ai-agent"],
+  "makesNew": false,
+  "builtBy": ["build"],
+  "ways": {
+    "cases": "the approved conversations the design loop wrote in the agent's tests folder, made into a dataset, metrics and an experiment"
+  },
+  "nodes": [
+    { "id": "start", "howto": "nodes/start.md", "does": "the agent and its tests folder, as the front door's start opened the run", "group": "shared", "own": "names the agent and its tests folder, tests/<agent slug>/", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["scope"] },
+    { "id": "scope", "does": "the agent this piece tests and its way in, as the front door wrote them", "group": "shared", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["tasks"] },
+    { "id": "tasks", "howto": "nodes/tasks.md", "does": "the approved conversations read from cases.json, the rest named and left out; one question of at most four: the dataset (add to the agent's existing one, or a new one named after the agent and the PRD version) and the judge model when a case needs a judge; then this piece's dataset, metric and experiment tasks for the agent-builder, in that order, the dataset and metric waiting on nothing and the experiment on both, with the settings' dataset and judge model, and its spec", "group": "work", "phase": "before-yes", "runs": "foreground", "required": true, "next": ["approve"] },
+    { "id": "approve", "howto": "nodes/approve.md", "does": "the front door's approve: this piece's own plan saved and started, asked for a yes first only when the person asked to see the plans", "group": "shared", "own": "asks one question first when the plan changes a dataset that already exists, since other experiments read it", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["build"] },
+    { "id": "build", "howto": "nodes/build.md", "does": "this piece's plan sends its tasks to the agent-builder through the steps command's release, each with its read-back: the items, each metric tried once, the experiment ready; a task that fails fails the plan and stops the run", "group": "work", "phase": "after-yes", "runs": "background", "spread": true, "required": true, "next": ["record"] },
+    { "id": "record", "howto": "nodes/record.md", "does": "evaluation.json written: the dataset id, each metric id with the check it stands for, the experiment id, and each case's dataset item id or why no metric can express it", "group": "work", "phase": "after-yes", "runs": "foreground", "required": true, "next": ["finish"] },
+    { "id": "finish", "howto": "nodes/finish.md", "does": "this piece's part of the closing summary; the front door finishes the run and its plan", "group": "shared", "own": "writes this piece's lines: the items, the metrics, the experiment, the cases no metric can express, and the next command", "phase": "after-yes", "runs": "foreground", "required": true, "next": [] }
+  ]
+}

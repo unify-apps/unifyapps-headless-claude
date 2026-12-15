@@ -4,12 +4,39 @@
 import { spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { UaError } from '../lib/contracts.mjs';
 
 const SERVICE = 'unifyapps-nebula';
+// A read gets this long, and the one retry twice as long. On a busy machine the
+// store can take more than 15 s to answer; that is not a missing sign-in.
+const READ_TIMEOUT_MS = Number(process.env.UA_COOKIE_STORE_TIMEOUT_MS) || 15_000;
 
-function run(command, args, input) {
-  const result = spawnSync(command, args, { input, encoding: 'utf8', timeout: 15_000, windowsHide: true });
-  return { ok: !result.error && result.status === 0, stdout: result.stdout ?? '' };
+function run(command, args, input, timeout = 15_000) {
+  const result = spawnSync(command, args, { input, encoding: 'utf8', timeout, windowsHide: true });
+  return {
+    ok: !result.error && result.status === 0, stdout: result.stdout ?? '', stderr: result.stderr ?? '',
+    status: result.status, timedOut: result.error?.code === 'ETIMEDOUT',
+  };
+}
+
+/**
+ * Runs a store read and answers the saved value, or undefined only when the
+ * store said it holds nothing (`isEmpty`). A read that timed out or failed is
+ * tried once more with twice the time; if that fails too it throws
+ * SIGN_IN_READ_FAILED, so no caller mistakes it for being signed out.
+ */
+function readFromStore(label, read, isEmpty) {
+  let result;
+  for (const timeout of [READ_TIMEOUT_MS, READ_TIMEOUT_MS * 2]) {
+    result = read(timeout);
+    if (result.ok) return result.stdout.trim() || undefined;
+    if (!result.timedOut && isEmpty(result)) return undefined;
+  }
+  throw new UaError('SIGN_IN_READ_FAILED', {
+    store: label, timedOut: result.timedOut,
+    reason: result.timedOut ? `did not answer in ${Math.ceil((READ_TIMEOUT_MS * 2) / 1000)} s`
+      : `failed (${String(result.stderr).trim().split('\n')[0] || `exit ${result.status ?? 'unknown'}`})`,
+  });
 }
 
 // Items written through `security` trust `security` itself, so reading them
@@ -17,8 +44,9 @@ function run(command, args, input) {
 const keychain = {
   label: 'the macOS Keychain',
   read(host) {
-    const result = run('/usr/bin/security', ['find-generic-password', '-s', SERVICE, '-a', host, '-w']);
-    return result.ok ? result.stdout.trim() || undefined : undefined;
+    // Exit 44 is errSecItemNotFound: nothing saved for this host.
+    return readFromStore(this.label, (timeout) => run('/usr/bin/security', ['find-generic-password', '-s', SERVICE, '-a', host, '-w'], undefined, timeout),
+      (result) => result.status === 44);
   },
   // `security -i` takes the command on stdin. The quotes are safe because a
   // cookie value can never contain `"` or `\` (see COOKIE_VALUE in auth.mjs).
@@ -38,7 +66,7 @@ const PROTECT = "$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Sec
 const UNPROTECT = "$ErrorActionPreference='Stop';Add-Type -AssemblyName System.Security;"
   + "$b=[Convert]::FromBase64String([Console]::In.ReadToEnd().Trim());"
   + "[Text.Encoding]::UTF8.GetString([Security.Cryptography.ProtectedData]::Unprotect($b,$null,'CurrentUser'))";
-const powershell = (script, input) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], input);
+const powershell = (script, input, timeout) => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], input, timeout);
 
 function dpapi(dir) {
   const fileFor = (host) => path.join(dir, `${host}.dpapi`);
@@ -48,8 +76,8 @@ function dpapi(dir) {
       let blob;
       try { blob = readFileSync(fileFor(host), 'utf8'); }
       catch (error) { if (error.code === 'ENOENT') return undefined; throw error; }
-      const result = powershell(UNPROTECT, blob);
-      return result.ok ? result.stdout.trim() || undefined : undefined;
+      // The file exists, so a failed decrypt is a failed read, not a missing sign-in.
+      return readFromStore(this.label, (timeout) => powershell(UNPROTECT, blob, timeout), () => false);
     },
     write(host, value) {
       const result = powershell(PROTECT, value);
@@ -67,8 +95,9 @@ function dpapi(dir) {
 const secretService = {
   label: 'the Secret Service keyring',
   read(host) {
-    const result = run('secret-tool', ['lookup', 'service', SERVICE, 'account', host]);
-    return result.ok ? result.stdout.trim() || undefined : undefined;
+    // `lookup` exits 1 with nothing on stderr when no item matches.
+    return readFromStore(this.label, (timeout) => run('secret-tool', ['lookup', 'service', SERVICE, 'account', host], undefined, timeout),
+      (result) => result.status === 1 && !result.stderr.trim());
   },
   write(host, value) {
     return run('secret-tool', ['store', '--label', `UnifyApps Headless (${host})`, 'service', SERVICE, 'account', host], value).ok;

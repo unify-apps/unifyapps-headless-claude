@@ -64,7 +64,8 @@
  *   node loop.mjs journeys --in <journeys.json> [--max-edges 8] [--out <file>]
  *       every maximal journey of the survey run's graph: { journeys: [{ id, edges, nodes }], problems }
  *   node loop.mjs survey-check --journeys <journeys.json> --scenarios <scenarios.json> [--max-edges 8]
- *       the coverage layers (surfaces, transitions, behaviours, variants, journeys): exit 1 unless complete
+ *       the coverage layers (surfaces, transitions, behaviours, variants, journeys): exit 1 unless complete;
+ *       a graph with `security` adds the Security checks layer (an OWASP Top 10 edition) to every survey command
  *   node loop.mjs survey-render --journeys <journeys.json> --scenarios <scenarios.json> --out <scenarios.md> [--header <line>] [--app <name>]
  *       the scenario list in app-test-author's shape (module, feature, scenario), its Coverage table
  *       computed, never typed; --app is the module of a scenario that names none;
@@ -96,6 +97,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildXlsx } from './sheet-xlsx.mjs';
 
 export const CLASSES = Object.freeze({
@@ -1252,7 +1254,7 @@ export function renderReport(classified, { runId, firingId, mode, heal = [], tic
     lines.push(`- ${caseLabel(red)} — step ${patch.stepPosition ?? red.failingStep?.position ?? '?'}${patch.elementId ? `, element ${patch.elementId}` : ''}: \`${patch.oldLocator ?? '?'}\` → \`${patch.newLocator ?? '?'}\`${row.confidence ? ` — confidence ${row.confidence}` : ''}${row.platformRunId ? ` — proof run ${row.platformRunId}` : ''}`);
   }
   if (waiting.length) {
-    lines.push(healed.length ? '' : '', `Waiting for the heal loop: ${waiting.length} locator red${waiting.length === 1 ? '' : 's'} (${waiting.map((red) => red.name ?? red.executionId).join(', ')}).${firingId ? ` Run \`/ua:app-test-heal-loop --from ${firingId}${appUrl ? ` for ${appUrl}` : ' for <app URL>'}\`, or add \`--heal\` next time.` : ''}`);
+    lines.push(healed.length ? '' : '', `Waiting for the heal loop: ${waiting.length} locator red${waiting.length === 1 ? '' : 's'} (${waiting.map((red) => red.name ?? red.executionId).join(', ')}).${firingId ? ` Ask "heal the failing cases of firing ${firingId}${appUrl ? ` for ${appUrl}` : ' for <app URL>'}", or add \`--heal\` to the next run.` : ''}`);
   }
 
   // App bugs: the test did what its steps say; the app answered differently.
@@ -1394,6 +1396,94 @@ export const INVENTORY_KINDS = Object.freeze([...Object.keys(VARIANT_TABLE), 'pa
 const NORMAL_USE = 'normal use';
 const variantLabel = (variant) => (variant ? `${VARIANT_LABELS[variant.class] ?? variant.class}` : NORMAL_USE);
 
+/** The security checks a graph owes when its `security` names an edition of the standard
+ * (journeys.md, The security table). Like a variant, a check is `<id>/<class>`, but what owes it
+ * is read from the graph's shape, never from what kind of app it is: `app` is the entry surface,
+ * `page` each walked page's first surface, `restricted` a page some role of the run never saw,
+ * and `input` every inventory id of that kind. The walk does not see these working (it never
+ * signs out and never types a payload), so the standard is the scenario's evidence and its red
+ * is a finding. */
+export const SECURITY_FEATURE = 'OWASP security';
+export const SECURITY_TABLE = Object.freeze({
+  app: ['session:sign-out', 'auth:failure-message', 'errors:no-technical-detail', 'config:security-headers'],
+  page: ['access:signed-out'],
+  restricted: ['access:other-role'],
+  input: ['injection:script', 'injection:query'],
+});
+/** Each class's label and the scenario group it is filed under. A class is a kind of check and
+ * outlives an edition; which category it answers is the edition's to say. */
+export const SECURITY_CLASSES = Object.freeze({
+  'access:signed-out': { label: 'access · the page refuses a signed-out visitor', group: 'Access control' },
+  'access:other-role': { label: 'access · the page refuses a role it is not for', group: 'Access control' },
+  'injection:script': { label: 'injection · a script payload is shown as text', group: 'Injection' },
+  'injection:query': { label: 'injection · a query payload is treated as text', group: 'Injection' },
+  'session:sign-out': { label: 'session · sign-out ends the session', group: 'Session' },
+  'auth:failure-message': { label: 'sign-in · a wrong password is refused without saying which part was wrong', group: 'Sign-in' },
+  'errors:no-technical-detail': { label: 'errors · an error shows no technical detail', group: 'Error handling' },
+  'config:security-headers': { label: 'configuration · the page is served with its security headers', group: 'Configuration' },
+});
+const NEEDS_SCAN = 'no UI test can check this; it needs a scan or a code review';
+const NEEDS_RULES = 'not derivable from the app\'s shape; its rules come in as a PRD\'s requirements';
+/** The editions of the standard, newest first. A graph keeps the edition its kickoff wrote, so a
+ * run made under an older one still reads with that edition's categories. `classes` maps each
+ * class to the category it answers; a category no class names is rendered with its `notes` line,
+ * or as needing a scan, so the list never reads as a full audit.
+ * A new edition is one new entry here, first, plus `SECURITY_STANDARD`; a class it adds goes in
+ * SECURITY_TABLE and SECURITY_CLASSES and is mapped in every edition that has a category for it. */
+export const SECURITY_EDITIONS = Object.freeze({
+  'owasp-top-10:2025': {
+    name: 'OWASP Top 10:2025',
+    categories: {
+      A01: 'Broken Access Control',
+      A02: 'Security Misconfiguration',
+      A03: 'Software Supply Chain Failures',
+      A04: 'Cryptographic Failures',
+      A05: 'Injection',
+      A06: 'Insecure Design',
+      A07: 'Authentication Failures',
+      A08: 'Software or Data Integrity Failures',
+      A09: 'Security Logging and Alerting Failures',
+      A10: 'Mishandling of Exceptional Conditions',
+    },
+    classes: {
+      'access:signed-out': 'A01', 'access:other-role': 'A01', 'config:security-headers': 'A02',
+      'injection:script': 'A05', 'injection:query': 'A05', 'session:sign-out': 'A07', 'auth:failure-message': 'A07',
+      'errors:no-technical-detail': 'A10',
+    },
+    notes: { A06: NEEDS_RULES },
+  },
+  'owasp-top-10:2021': {
+    name: 'OWASP Top 10:2021',
+    categories: {
+      A01: 'Broken Access Control',
+      A02: 'Cryptographic Failures',
+      A03: 'Injection',
+      A04: 'Insecure Design',
+      A05: 'Security Misconfiguration',
+      A06: 'Vulnerable and Outdated Components',
+      A07: 'Identification and Authentication Failures',
+      A08: 'Software and Data Integrity Failures',
+      A09: 'Security Logging and Monitoring Failures',
+      A10: 'Server-Side Request Forgery',
+    },
+    classes: {
+      'access:signed-out': 'A01', 'access:other-role': 'A01', 'injection:script': 'A03',
+      'injection:query': 'A03', 'config:security-headers': 'A05', 'errors:no-technical-detail': 'A05',
+      'session:sign-out': 'A07', 'auth:failure-message': 'A07',
+    },
+    notes: { A04: NEEDS_RULES },
+  },
+});
+/** The edition kickoff writes into a new graph: the newest. */
+export const SECURITY_STANDARD = Object.keys(SECURITY_EDITIONS)[0];
+/** A class's category in an edition, as the render names it: `OWASP Top 10:2025 A01 Broken Access Control`. */
+const securityCategory = (edition, securityClass) => {
+  const category = SECURITY_EDITIONS[edition]?.classes[securityClass];
+  return category ? `${category} ${SECURITY_EDITIONS[edition].categories[category]}` : null;
+};
+const securityLabel = (security) => SECURITY_CLASSES[security?.class]?.label ?? String(security?.class ?? '');
+const kindLabel = (scenario) => (scenario?.security ? securityLabel(scenario.security) : variantLabel(scenario?.variant));
+
 function graphOf(input) {
   const problems = [];
   const nodes = new Map();
@@ -1451,7 +1541,42 @@ function graphOf(input) {
     else if (!String(requirement.text ?? '').trim()) problems.push(`requirement ${requirement.id} has no text`);
     else requirements.set(requirement.id, requirement);
   }
-  return { nodes, edges, entry, inventory, owner, kinds, chrome, provisioning, requirements, problems };
+  // The security standard the survey contract asked for, written at kickoff like a PRD's requirements.
+  const security = input?.security ?? null;
+  if (security && !SECURITY_EDITIONS[security]) problems.push(`security names ${security}, not one of ${Object.keys(SECURITY_EDITIONS).join(', ')}`);
+  return { nodes, edges, entry, inventory, owner, kinds, chrome, provisioning, requirements, security: SECURITY_EDITIONS[security] ? security : null, problems };
+}
+
+/** The security checks of a graph, in table order within each owner: the app's on the first entry
+ * node, a page's on its first walked node (a page is the nodes that share `page`, or a URL when
+ * the graph names no pages), a restricted page's when its nodes list fewer roles than the graph
+ * does, and an input's on its id. A page the walk did not reach owes none: its row says why; nor
+ * does a second page at an address another page already owes for. */
+function securityItemsOf({ nodes, entry, inventory, kinds, security }) {
+  if (!security) return [];
+  const items = [];
+  if (entry.length) for (const securityClass of SECURITY_TABLE.app) items.push(`${entry[0]}/${securityClass}`);
+  const allRoles = new Set();
+  const pages = new Map();
+  for (const node of [...nodes.values()].sort(byId)) {
+    for (const role of node.roles ?? []) allRoles.add(role);
+    if (node.notWalked || !node.url) continue;
+    const page = node.page ?? node.url;
+    if (!pages.has(page)) pages.set(page, { first: node.id, roles: new Set() });
+    for (const role of node.roles ?? []) pages.get(page).roles.add(role);
+  }
+  // Two pages at one address (the app frame is walked at the entry's) are one address to visit:
+  // the first owes its checks, the second none.
+  const addresses = new Set();
+  for (const { first, roles } of pages.values()) {
+    const address = nodes.get(first).url;
+    if (addresses.has(address)) continue;
+    addresses.add(address);
+    for (const securityClass of SECURITY_TABLE.page) items.push(`${first}/${securityClass}`);
+    if (roles.size && roles.size < allRoles.size) for (const securityClass of SECURITY_TABLE.restricted) items.push(`${first}/${securityClass}`);
+  }
+  for (const id of [...inventory].sort(numeric)) for (const securityClass of SECURITY_TABLE[kinds.get(id)] ?? []) items.push(`${id}/${securityClass}`);
+  return items;
 }
 
 /** One recipe as the render names it: `P1 (POST /api/entity, 184 s through the agent)`. */
@@ -1528,13 +1653,16 @@ function journeyCovered(journey, walkedEdges) {
  * scenarios never make the same check on the same surface by different paths. `complete` is
  * true only when nothing is missing and there is no problem. */
 export function surveyCoverage(graph, list, { maxEdges = 8, maxJourneys } = {}) {
-  const { nodes, edges, inventory, owner, kinds, provisioning, requirements, problems } = graphOf(graph);
+  const parsed = graphOf(graph);
+  const { nodes, edges, inventory, owner, kinds, provisioning, requirements, problems } = parsed;
+  const securityChecks = new Set(securityItemsOf(parsed));
+  const securityScenarios = new Map();
   const enumerated = enumerateJourneys(graph, { maxEdges, maxJourneys });
   problems.push(...enumerated.problems.filter((problem) => !problems.includes(problem)));
   const journeys = new Map(enumerated.journeys.map((journey) => [journey.id, journey]));
   const variants = new Set(variantItemsOf({ inventory, kinds }));
-  const covered = { nodes: new Set(), edges: new Set(), inventory: new Set(), variants: new Set(), journeys: new Set(), requirements: new Set() };
-  const accounted = { nodes: new Set(), edges: new Set(), inventory: new Set(), variants: new Set(), journeys: new Set(), requirements: new Set() };
+  const covered = { nodes: new Set(), edges: new Set(), inventory: new Set(), variants: new Set(), journeys: new Set(), requirements: new Set(), security: new Set() };
+  const accounted = { nodes: new Set(), edges: new Set(), inventory: new Set(), variants: new Set(), journeys: new Set(), requirements: new Set(), security: new Set() };
   const keys = new Set();
   // The check each scenario makes: one behaviour, on one surface, as one set of roles, in one
   // variant. A second scenario with the same four is the same check reached another way.
@@ -1555,7 +1683,11 @@ export function surveyCoverage(graph, list, { maxEdges = 8, maxJourneys } = {}) 
       covered.nodes.add(edge.from);
       covered.nodes.add(edge.to);
     });
+    // A security scenario checks the standard on the surface or control it names, not that
+    // surface's own behaviour: the id it is `of` stays owed a scenario or a row of its own.
+    const security = scenario?.security;
     for (const id of scenario?.covers ?? []) {
+      if (security && id === security.of && (nodes.has(id) || inventory.has(id))) continue;
       if (nodes.has(id)) covered.nodes.add(id);
       else if (inventory.has(id)) covered.inventory.add(id);
       else if (requirements.has(id)) covered.requirements.add(id);
@@ -1583,7 +1715,27 @@ export function surveyCoverage(graph, list, { maxEdges = 8, maxJourneys } = {}) 
       else if (!VARIANT_TABLE[kind].includes(variant.class)) problems.push(`scenario ${key}: ${variant.class} is not a variant class of kind ${kind}`);
       else covered.variants.add(`${variant.of}/${variant.class}`);
     }
-    if (behaviours.length === 1) {
+    if (security) {
+      const item = `${security.of}/${security.class}`;
+      const known = SECURITY_CLASSES[security.class];
+      const made = `${item}|${(scenario?.roles ?? []).join(',')}`;
+      if (variant) problems.push(`scenario ${key}: a security scenario is not also a variant`);
+      if (!parsed.security) problems.push(`scenario ${key}: a security scenario, but the graph names no security standard`);
+      else if (!known) problems.push(`scenario ${key}: ${security.class} is not a security class`);
+      else if (!securityChecks.has(item)) problems.push(`scenario ${key}: ${item} is not a security check this graph owes`);
+      else if (!(scenario?.covers ?? []).includes(security.of)) problems.push(`scenario ${key}: security check of ${security.of}, but covers does not name it`);
+      else if (securityScenarios.has(made)) problems.push(`scenario ${key} repeats scenario ${securityScenarios.get(made)}'s security check ${item}`);
+      else {
+        covered.security.add(item);
+        securityScenarios.set(made, key);
+        // One feature holds every security scenario, grouped by what the class guards.
+        if (scenario.feature !== SECURITY_FEATURE) problems.push(`scenario ${key}: a security scenario's feature is "${SECURITY_FEATURE}", not "${scenario.feature ?? ''}"`);
+        if (scenario.scenarioGroup !== known.group) problems.push(`scenario ${key}: a ${security.class} scenario's group is "${known.group}", not "${scenario.scenarioGroup ?? ''}"`);
+      }
+    } else if (scenario?.feature === SECURITY_FEATURE && parsed.security) {
+      problems.push(`scenario ${key}: the "${SECURITY_FEATURE}" feature holds security scenarios only; name its check in security, or file it under its own feature`);
+    }
+    if (behaviours.length === 1 && !security) {
       const last = path.length ? edges.get(path.at(-1)) : null;
       const endsAt = last ? last.to : owner.get(behaviours[0]);
       const check = [behaviours[0], endsAt, (scenario?.roles ?? []).join(','), variant ? `${variant.of}/${variant.class}` : ''].join('|');
@@ -1594,10 +1746,10 @@ export function surveyCoverage(graph, list, { maxEdges = 8, maxJourneys } = {}) 
   for (const journey of journeys.values()) if (journeyCovered(journey, covered.edges)) covered.journeys.add(journey.id);
   (list?.notCovered ?? []).forEach((row, index) => {
     if (!reasonOf(row)) problems.push(`not-covered row ${index + 1}: reason "${row?.reason ?? ''}" does not start with a fixed reason`);
-    const items = [...(row?.nodes ?? []), ...(row?.edges ?? []), ...(row?.ids ?? []), ...(row?.variants ?? []), ...(row?.journeys ?? []), ...(row?.requirements ?? [])];
+    const items = [...(row?.nodes ?? []), ...(row?.edges ?? []), ...(row?.ids ?? []), ...(row?.variants ?? []), ...(row?.journeys ?? []), ...(row?.requirements ?? []), ...(row?.security ?? [])];
     if (!items.length) problems.push(`not-covered row ${index + 1}: names no node, edge, id or journey`);
     for (const item of items) {
-      const layer = nodes.has(item) ? 'nodes' : edges.has(item) ? 'edges' : inventory.has(item) ? 'inventory' : variants.has(item) ? 'variants' : journeys.has(item) ? 'journeys' : requirements.has(item) ? 'requirements' : null;
+      const layer = nodes.has(item) ? 'nodes' : edges.has(item) ? 'edges' : inventory.has(item) ? 'inventory' : variants.has(item) ? 'variants' : journeys.has(item) ? 'journeys' : requirements.has(item) ? 'requirements' : securityChecks.has(item) ? 'security' : null;
       if (!layer) { problems.push(`not-covered row ${index + 1}: ${item} is not in the graph`); continue; }
       if (covered[layer].has(item)) problems.push(`${item} is in a scenario and in a not-covered row`);
       accounted[layer].add(item);
@@ -1618,12 +1770,14 @@ export function surveyCoverage(graph, list, { maxEdges = 8, maxJourneys } = {}) 
     journeys: layerOf('journeys', [...journeys.keys()]),
     // The Requirements layer exists only when a PRD was given, so a run without one reads as before.
     ...(requirements.size ? { requirements: layerOf('requirements', [...requirements.keys()].sort((left, right) => left.localeCompare(right, 'en', { numeric: true }))) } : {}),
+    // The Security checks layer exists only when the graph names the standard, so a run without it reads as before.
+    ...(parsed.security ? { security: layerOf('security', [...securityChecks]) } : {}),
   };
   const complete = problems.length === 0 && Object.values(layers).every((layer) => layer.missing.length === 0);
   return { complete, layers, journeys: enumerated.journeys, problems };
 }
 
-const LAYER_NAMES = { nodes: 'Surfaces', edges: 'Transitions', inventory: 'Behaviours', variants: 'Variants', journeys: 'Journeys', requirements: 'Requirements' };
+const LAYER_NAMES = { nodes: 'Surfaces', edges: 'Transitions', inventory: 'Behaviours', variants: 'Variants', journeys: 'Journeys', requirements: 'Requirements', security: 'Security checks' };
 const layerNamesOf = (layers) => Object.entries(LAYER_NAMES).filter(([key]) => layers[key]);
 
 /** The Coverage line the loop quotes: one clause per layer, in a fixed order. */
@@ -1634,7 +1788,7 @@ export function coverageLine(layers) {
   return `Coverage: ${clauses.join(', ')} have a scenario; ${notCovered} not covered, each with a reason${missing ? `; ${missing} MISSING` : ''}.`;
 }
 
-const LAYER_SINGULAR = { Surfaces: 'surface', Transitions: 'transition', Behaviours: 'behaviour', Variants: 'variant', Journeys: 'journey', Requirements: 'requirement' };
+const LAYER_SINGULAR = { Surfaces: 'surface', Transitions: 'transition', Behaviours: 'behaviour', Variants: 'variant', Journeys: 'journey', Requirements: 'requirement', 'Security checks': 'security check' };
 const percentOf = (covered, total) => (total ? Math.round((covered / total) * 100) : 100);
 const countOf = (count, name) => `${count} ${LAYER_SINGULAR[name]}${count === 1 ? '' : 's'}`;
 const SUMMARY_DETAILS = 4;
@@ -1644,8 +1798,10 @@ const SUMMARY_DETAILS = 4;
  * and the details the rows gave. Computed by the same check as everything else. */
 export function coverageSummary(graph, list, { app, maxEdges = 8, maxJourneys } = {}) {
   const coverage = surveyCoverage(graph, list, { maxEdges, maxJourneys });
-  const { nodes, edges, inventory, kinds, requirements } = graphOf(graph);
+  const parsed = graphOf(graph);
+  const { nodes, edges, inventory, kinds, requirements } = parsed;
   const variants = new Set(variantItemsOf({ inventory, kinds }));
+  const securityChecks = new Set(securityItemsOf(parsed));
   const journeyIds = new Set(coverage.journeys.map((journey) => journey.id));
   const layers = layerNamesOf(coverage.layers).map(([key, name]) => {
     const layer = coverage.layers[key];
@@ -1653,14 +1809,14 @@ export function coverageSummary(graph, list, { app, maxEdges = 8, maxJourneys } 
   });
   const behaviours = coverage.layers.inventory;
   const headline = { name: 'behaviours', covered: behaviours.covered, total: behaviours.total, percent: percentOf(behaviours.covered, behaviours.total) };
-  const layerOfItem = (item) => (nodes.has(item) ? 'Surfaces' : edges.has(item) ? 'Transitions' : inventory.has(item) ? 'Behaviours' : variants.has(item) ? 'Variants' : journeyIds.has(item) ? 'Journeys' : requirements.has(item) ? 'Requirements' : null);
+  const layerOfItem = (item) => (nodes.has(item) ? 'Surfaces' : edges.has(item) ? 'Transitions' : inventory.has(item) ? 'Behaviours' : variants.has(item) ? 'Variants' : journeyIds.has(item) ? 'Journeys' : requirements.has(item) ? 'Requirements' : securityChecks.has(item) ? 'Security checks' : null);
   const grouped = new Map();
   for (const row of list?.notCovered ?? []) {
     const fixed = reasonOf(row) ?? String(row?.reason ?? '');
     const detail = String(row?.reason ?? '').slice(fixed.length).replace(/^[\s:;]+/u, '').trim();
     if (!grouped.has(fixed)) grouped.set(fixed, { reason: fixed, items: 0, layers: {}, details: [] });
     const entry = grouped.get(fixed);
-    for (const item of [...(row?.nodes ?? []), ...(row?.edges ?? []), ...(row?.ids ?? []), ...(row?.variants ?? []), ...(row?.journeys ?? []), ...(row?.requirements ?? [])]) {
+    for (const item of [...(row?.nodes ?? []), ...(row?.edges ?? []), ...(row?.ids ?? []), ...(row?.variants ?? []), ...(row?.journeys ?? []), ...(row?.requirements ?? []), ...(row?.security ?? [])]) {
       const layer = layerOfItem(item);
       if (!layer) continue;
       entry.items += 1;
@@ -1709,7 +1865,8 @@ export function renderCoverageSummary(summary) {
  * with no `module` (a file written before modules) is filed under `app`, the app's name. */
 export function renderSurveyScenarios(graph, list, { header = '', app, maxEdges = 8, maxJourneys } = {}) {
   const coverage = surveyCoverage(graph, list, { maxEdges, maxJourneys });
-  const { provisioning } = graphOf(graph);
+  const parsed = graphOf(graph);
+  const { provisioning } = parsed;
   const lines = [];
   if (header) lines.push(header.trim(), '');
   const modules = new Map();
@@ -1741,6 +1898,10 @@ export function renderSurveyScenarios(graph, list, { header = '', app, maxEdges 
           if (scenario.source === 'prd') facts.push(`PRD only: ${(scenario.covers ?? []).filter((id) => /^R\d+$/u.test(id)).join(', ')} — not observed live, expected red until the app does this`);
           if (scenario.roles?.length) facts.push(`Roles: ${scenario.roles.join(', ')}`);
           if (scenario.variant) facts.push(`Variant: ${variantLabel(scenario.variant)}, of ${scenario.variant.of}`);
+          if (scenario.security) {
+            const category = securityCategory(parsed.security, scenario.security.class);
+            facts.push(`Security: ${securityLabel(scenario.security)}, of ${scenario.security.of}${category ? ` — OWASP ${category}` : ''}; not observed by the walk, so a red is a finding`);
+          }
           if (scenario.provision?.length) facts.push(`Provision: ${scenario.provision.map((id) => (provisioning.has(id) ? provisionLabel(provisioning.get(id)) : id)).join(', ')}`);
           if (scenario.covers?.length) facts.push(`Covers: ${scenario.covers.join(', ')}`);
           if (scenario.path?.length) facts.push(`Path: ${scenario.path.join(' → ')}`);
@@ -1762,14 +1923,36 @@ export function renderSurveyScenarios(graph, list, { header = '', app, maxEdges 
   else {
     const withRequirements = Boolean(coverage.layers.requirements);
     const withVariants = Boolean(coverage.layers.variants);
-    const variantsOf = (row) => [...(row.variants ?? []), ...(row.ids ?? []).filter((id) => id.includes('/'))];
+    const withSecurity = Boolean(coverage.layers.security);
+    const isSecurity = (id) => Boolean(SECURITY_CLASSES[String(id).split('/')[1]]);
+    const securityOf = (row) => [...(row.security ?? []), ...(row.ids ?? []).filter(isSecurity)];
+    const variantsOf = (row) => [...(row.variants ?? []), ...(row.ids ?? []).filter((id) => id.includes('/') && !isSecurity(id))];
     const idsOf = (row) => (row.ids ?? []).filter((id) => !id.includes('/'));
-    lines.push(`| Reason | Surfaces | Transitions | Behaviours |${withVariants ? ' Variants |' : ''} Journeys |${withRequirements ? ' Requirements |' : ''}`, `|---|---|---|---|${withVariants ? '---|' : ''}---|${withRequirements ? '---|' : ''}`);
+    lines.push(`| Reason | Surfaces | Transitions | Behaviours |${withVariants ? ' Variants |' : ''} Journeys |${withRequirements ? ' Requirements |' : ''}${withSecurity ? ' Security checks |' : ''}`, `|---|---|---|---|${withVariants ? '---|' : ''}---|${withRequirements ? '---|' : ''}${withSecurity ? '---|' : ''}`);
     for (const row of rows) {
       const cell = (items) => (items?.length ? items.join(', ') : '—');
-      lines.push(`| ${row.reason} | ${cell(row.nodes)} | ${cell(row.edges)} | ${cell(idsOf(row))} |${withVariants ? ` ${cell(variantsOf(row))} |` : ''} ${cell(row.journeys)} |${withRequirements ? ` ${cell(row.requirements)} |` : ''}`);
+      lines.push(`| ${row.reason} | ${cell(row.nodes)} | ${cell(row.edges)} | ${cell(idsOf(row))} |${withVariants ? ` ${cell(variantsOf(row))} |` : ''} ${cell(row.journeys)} |${withRequirements ? ` ${cell(row.requirements)} |` : ''}${withSecurity ? ` ${cell(securityOf(row))} |` : ''}`);
     }
     lines.push('');
+  }
+  if (coverage.layers.security) {
+    // What the list checks of the standard, category by category, and what no UI test can.
+    const layer = coverage.layers.security;
+    const edition = SECURITY_EDITIONS[parsed.security];
+    const owed = securityItemsOf(parsed);
+    const inScenario = new Set((list?.scenarios ?? []).filter((scenario) => scenario.security).map((scenario) => `${scenario.security.of}/${scenario.security.class}`));
+    lines.push(`## Security, by ${edition.name} category`, '', '| Category | Checks | In a scenario | Not covered |', '|---|---|---|---|');
+    for (const [category, name] of Object.entries(edition.categories)) {
+      const classes = Object.keys(edition.classes).filter((securityClass) => edition.classes[securityClass] === category);
+      const items = owed.filter((item) => classes.includes(item.split('/')[1]));
+      if (!classes.length) lines.push(`| ${category} ${name} | — | — | ${edition.notes?.[category] ?? NEEDS_SCAN} |`);
+      else {
+        const done = items.filter((item) => inScenario.has(item)).length;
+        lines.push(`| ${category} ${name} | ${items.length} | ${done} | ${items.length - done} |`);
+      }
+    }
+    if (parsed.security !== SECURITY_STANDARD) lines.push('', `This list uses ${edition.name}, the edition its run started with; the current edition is ${SECURITY_EDITIONS[SECURITY_STANDARD].name}.`);
+    lines.push('', `${layer.covered} of ${layer.total} security checks have a scenario, all under the ${SECURITY_FEATURE} feature. A green list is not a security audit: it covers what a signed-in browser can see.`, '');
   }
   if (graph?.chrome?.length) {
     lines.push('## Platform chrome, not surveyed', '');
@@ -1805,7 +1988,7 @@ export const SHEET_DECISIONS = {
   rejected: ['rejected', 'reject', 'no', 'decline', 'declined'],
   changes: ['changes required', 'changes requested', 'changes needed', 'needs changes', 'change', 'changes', 'rework'],
 };
-const SHEET_WIDTHS = { Key: 7, Module: 16, Feature: 18, 'Scenario group': 20, Kind: 22, Title: 32, Roles: 18, Description: 70, Decision: 18, Comments: 40 };
+const SHEET_WIDTHS = { Key: 7, Module: 16, Feature: 18, 'Scenario group': 20, Kind: 30, Title: 32, Roles: 18, Description: 70, Decision: 18, Comments: 40 };
 const PRIORITY_RANK = { P1: 1, P2: 2, P3: 3 };
 const STEP_BULLET = '• ';
 
@@ -1868,7 +2051,7 @@ export function renderSurveySheet(graph, list, { appUrl, app, maxEdges = 8, maxJ
   const ordered = modules.flatMap((module) => byImportance.filter((scenario) => moduleOf(scenario) === module));
   const roleSets = new Set(ordered.map((scenario) => (scenario.roles ?? []).join(', ')));
   const withRoles = roleSets.size > 1;
-  const withKind = ordered.some((scenario) => scenario.variant);
+  const withKind = ordered.some((scenario) => scenario.variant || scenario.security);
   const columns = SURVEY_SHEET_COLUMNS.flatMap((name) => {
     if (name === 'Scenario group' && withKind) return [name, SURVEY_SHEET_KIND_COLUMN];
     if (name === 'Title' && withRoles) return [name, SURVEY_SHEET_ROLES_COLUMN];
@@ -1877,7 +2060,7 @@ export function renderSurveySheet(graph, list, { appUrl, app, maxEdges = 8, maxJ
   const rows = ordered.map((scenario) => {
     const cells = {
       Key: scenario.key, Module: moduleOf(scenario), Feature: scenario.feature ?? 'Uncategorised', 'Scenario group': scenario.scenarioGroup ?? 'General', Title: scenario.title,
-      Kind: variantLabel(scenario.variant),
+      Kind: kindLabel(scenario),
       Roles: (scenario.roles ?? []).join(', '),
       Description: stepsOf(scenario.description).map((step) => `${STEP_BULLET}${step}`).join('\n'),
       Decision: '', Comments: '',
@@ -2713,9 +2896,10 @@ export function main(argv) {
 
 const invokedDirectly = (() => {
   try {
-    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(new URL(import.meta.url).pathname);
-  } catch {
-    return false;
+    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+  } catch (error) {
+    if (error?.code) return false;
+    throw error;
   }
 })();
 

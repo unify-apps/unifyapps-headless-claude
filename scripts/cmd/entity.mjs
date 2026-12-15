@@ -11,6 +11,7 @@ import {
   readCachedEntityContext,
   readCachedPageContext,
   readCachedSolutionContext,
+  linkedPackageOf,
   cachedIdFor,
 } from '../folder/entity-cache.mjs';
 import { readInterfaceManifest } from '../folder/interface-cache.mjs';
@@ -39,7 +40,9 @@ function entityRef(args, flags) {
   };
 }
 
-const LINKABLE_KINDS = new Set(['object', 'record', 'automation', 'app', 'code-app', 'page', 'connection', 'ai-agent', 'knowledge-set', 'dataset', 'metric', 'experiment', 'api_group', 'api', 'client', 'access_profile', 'policy', 'env_variable', 'connector', 'graph', 'solution', 'changeset']);
+/** The solution's tenant workspace for a browser link: `/p/<workspace>/`, and `/p/0/` for Global or a local solution. */
+const linkWorkspace = (ctx) => (ctx.state?.storage === 'local' ? {} : { workspaceId: ctx.state?.workspaceId });
+const LINKABLE_KINDS = new Set(['object', 'record', 'automation', 'app', 'code-app', 'page', 'connection', 'ai-agent', 'knowledge-set', 'dataset', 'metric', 'experiment', 'api_group', 'api', 'client', 'access_profile', 'policy', 'env_variable', 'connector', 'pipeline', 'graph', 'solution', 'changeset']);
 
 function linkRef(args, flags) {
   const kind = required(args[0], 'Entity kind');
@@ -120,9 +123,9 @@ const CONTEXT_KINDS = {
 // a copy that looks current. Before that read answers, the one app or entity is
 // read again from the tenant (an app as a version delta, so an unchanged app
 // costs one small call). A plain read stays offline. A failed check answers
-// stale, except a sign-in that ran out or a refused tenant, which a write would
-// hit too.
-const ENDS_THE_READ = new Set(['AUTH_EXPIRED']);
+// stale, except a sign-in that ran out or could not be read, or a refused
+// tenant, which a write would hit too.
+const ENDS_THE_READ = new Set(['AUTH_EXPIRED', 'SIGN_IN_READ_FAILED']);
 async function checkLive(ctx, ref) {
   try {
     await checkpointEntityRef(ctx, ref, { source: 'cache-refresh', link: false });
@@ -189,9 +192,9 @@ export async function run(command, args = [], flags = {}, ctx) {
     if (!Array.isArray(refs) || !refs.length) throw new UaError('USAGE', '--refs must be a JSON list of {kind, id, name?, appId?, objectId?, groupId?, clientId?, status?}.');
     const links = refs.map((ref) => {
       const one = linkRef([ref?.kind, ref?.id], { 'app-id': ref?.appId, 'object-id': ref?.objectId, 'group-id': ref?.groupId, 'client-id': ref?.clientId });
-      const url = entityUrl(ctx.state?.tenant, one);
+      const url = entityUrl(ctx.state?.tenant, one, linkWorkspace(ctx));
       if (!url) throw new UaError('USAGE', `No link for ${one.kind} ${one.id}: needs appId (page), objectId (record), groupId (api) or clientId (access_profile).`);
-      const preview = previewUrl(ctx.state?.tenant, one);
+      const preview = previewUrl(ctx.state?.tenant, one, linkWorkspace(ctx));
       return { ...one, name: String(ref.name ?? ref.id), url, ...(preview ? { preview } : {}) };
     });
     const entityTable = rowsTable(links.map((link, i) => ({ name: link.name, kind: link.kind, status: String(refs[i].status ?? '✅'), url: link.url, preview: link.preview })));
@@ -199,9 +202,9 @@ export async function run(command, args = [], flags = {}, ctx) {
   }
   if (command === 'link') {
     const ref = linkRef(args, flags);
-    const url = entityUrl(ctx.state?.tenant, ref);
+    const url = entityUrl(ctx.state?.tenant, ref, linkWorkspace(ctx));
     if (!url) throw new UaError('USAGE', `No link for ${ref.kind} ${ref.id}: needs --app-id (page) or --object-id (record).`);
-    const preview = previewUrl(ctx.state?.tenant, ref);
+    const preview = previewUrl(ctx.state?.tenant, ref, linkWorkspace(ctx));
     return { data: { url, ...(preview ? { preview } : {}) }, message: preview ? `${url}\nPreview: ${preview}` : url };
   }
   if (command === 'context') {
@@ -262,7 +265,10 @@ export async function run(command, args = [], flags = {}, ctx) {
       };
     }
     const result = await checkpointEntityRef(ctx, { ...ref, id: ids[0] }, { source: flags.source ?? 'read' });
-    const message = result.linked ? 'Entity version cached and linked to the solution.' : 'Entity version cached; not linked to the solution.';
+    const inPackage = !result.linked && ref.kind === 'app' ? linkedPackageOf(ctx.home, ids[0]) : null;
+    const message = result.linked ? 'Entity version cached and linked to the solution.'
+      : inPackage ? `Entity version cached. It is in package ${inPackage}, which the solution links, so it needs no link of its own.`
+        : 'Entity version cached; not linked to the solution.';
     return { data: { entities: summaries(result.snapshots), linked: result.linked }, message };
   }
   throw new UaError('USAGE', `Unknown entity command: ${command}.`);

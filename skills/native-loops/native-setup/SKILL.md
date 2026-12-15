@@ -10,8 +10,8 @@ allowed-tools: Bash(node:*), Bash(bash:*), Read, Write, Edit, Agent, Skill, AskU
 
 `native-setup [--app <path> | --url <url>] [--count N]`
 
-Runs once: gets this laptop ready for the ua loops on the solution's
-MOBILE app (`/ua:native-fix-loop`, `/ua:native-build-loop`) and the
+Runs once: gets this laptop ready for the UnifyApps Headless loops on the solution's
+MOBILE app (`native-fix-loop`, `native-build-loop`) and the
 skills they use, and writes the solution's loops profile.
 
 ## Run it
@@ -46,7 +46,7 @@ never updates UnifyApps Headless, and never touches `.gitignore`.
    not work there), the Preview app, ports 3001 and 8421, the open-file table, and the laptop's size with the pool and agent
    limit it suggests ([limits](../loop-orchestrator/references/limits.md)).
    For the Figma row, which only the model can check, call
-   `mcp__claude_ai_Figma__whoami` once (or run the `setup-toolchain` workflow,
+   `mcp__claude_ai_Figma__whoami` or `mcp__figma__whoami` once (or run the `setup-toolchain` workflow,
    which probes every row in parallel with `loops doctor --only <check> --json`
    and returns `{checks, installs, manual, missing}`).
 2. **One table**, `tool | status | version | fix`, one row per check:
@@ -58,8 +58,11 @@ never updates UnifyApps Headless, and never touches `.gitignore`.
    `argent: npm i -g @swmansion/argent@0.28.0`, `ios-runtime`, `pool`,
    `preview`). Required rows first. Manual rows are never options; their steps go under the table:
    the iOS runtime (`xcodebuild -downloadPlatform iOS -buildVersion 18.6`, a
-   long download), the Figma sign-in through the desktop app's connector
-   settings, `/ua:setup` when the folder is not set up.
+   long download), Figma when neither whoami tool loads (add Figma's MCP
+   server under the name `figma`: `claude mcp add --transport http --scope user figma https://mcp.figma.com/mcp`,
+   then, in a new session, `/mcp`, pick `figma` and Authenticate; a Figma
+   connector added in Claude's settings can show under a name the loops
+   cannot use), `/ua:setup` when the folder is not set up.
 4. **Install what was ticked**: `loops setup --yes --only <ticked ids>`,
    output shown; a failed item stops the list. Never an item the person did
    not tick.
@@ -104,7 +107,7 @@ stops at the first required row still missing, with its one instruction.
 
 The final table, the pool status and the farm link, the profile path, the
 memory line, and the next step (`native-audit <page>` to find what
-is wrong, or `/ua:native-fix-loop <page>` to fix it).
+is wrong, or `/ua:repair-loop <page>` to fix it).
 
 ## Approvals
 

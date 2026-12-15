@@ -198,6 +198,7 @@ step).
 - **Check or list builds:** `status` lists recent builds in `builds`; `watch --build-id <id>` follows one.
 - **Cancel a build:** confirm with the person first, then `cancel --app-id <id> --build-id <id>`.
 - **Retry a failed build:** `retry --app-id <id> --build-id <id>`, tell the person every line of `notes`, then run its `next` (the `watch` of the new build).
+- **A smaller build:** run the `native-build-size` skill, then the new build here.
 - **Download signing keys:** `download-keys --app-id <id> --platform <android|ios> --work <work folder>`
   saves the archive and prints its path. Tell the person to keep it, with its passwords, somewhere
   safe outside the solution folder.

@@ -16,22 +16,23 @@ export const COMMANDS = Object.freeze({
   cache: ['app', 'nav', 'paths', 'page', 'outline', 'blocks', 'grep', 'ds', 'deps', 'events', 'form', 'keys', 'obj', 'wf', 'agent', 'diff', 'limits'],
   impact: ['automation', 'object', 'page', 'app', 'ai-agent'],
   plan: ['propose', 'create', 'revise', 'audit', 'fork', 'interrupt', 'start', 'resume', 'mark-failed', 'ready', 'task', 'report', 'confirm', 'reclaim', 'finish', 'get', 'list'],
-  memory: ['remember', 'get', 'consolidate'],
+  memory: ['remember', 'forget', 'get', 'consolidate'],
   feature: ['upsert', 'list', 'get', 'match'],
   prd: ['list', 'get', 'history', 'diff', 'check', 'classify', 'save', 'approve', 'tickets', 'restore', 'discard', 'verify'],
   session: ['save'],
   changeset: ['confirm'],
   skill: ['sessions', 'publish'],
+  preview: ['pending'],
   workspace: ['list', 'show'],
 });
 
 export const FLAGS = {
   'state next': ['tenant', 'after-login', 'solution'],
   'state resolve': ['request'],
-  'solution resolve': ['tenant'], 'solution handoff': ['tenant', 'id', 'name', 'entity', 'request', 'folder'], 'solution handoff-claim': ['release'], 'solution find': ['tenant', 'entity'], 'solution locate': ['link'], 'solution storage-check': ['tenant'], 'solution connect': ['tenant'],
-  'solution open': ['tenant', 'id', 'request', 'override-folder', 'storage', 'created'], 'solution create': ['tenant', 'name', 'request', 'override-folder', 'storage', 'prepare', 'workspace'],
+  'solution resolve': ['tenant', 'owner'], 'solution handoff': ['tenant', 'id', 'name', 'entity', 'request', 'folder'], 'solution handoff-claim': ['release'], 'solution find': ['tenant', 'entity'], 'solution locate': ['link'], 'solution storage-check': ['tenant'], 'solution connect': ['tenant'],
+  'solution open': ['tenant', 'id', 'request', 'override-folder', 'storage', 'created', 'workspace'], 'solution create': ['tenant', 'name', 'request', 'override-folder', 'storage', 'prepare', 'workspace'],
   'solution refresh': [], 'solution mcp-setup': ['tenant', 'url'], 'solution context': [],
-  'task begin': ['request', 'outcome', 'targets', 'references'], 'task update': ['outcome', 'phase', 'plan', 'approval', 'sent', 'agent', 'done', 'entity', 'read-back', 'waiting'],
+  'task begin': ['request', 'outcome', 'targets', 'references'], 'task update': ['outcome', 'phase', 'plan', 'approval', 'sent', 'agent', 'done', 'entity', 'entity-id', 'read-back', 'waiting'],
   'task get': [], 'task end': ['status'], 'task note': ['decision', 'question'],
   'spec check': ['md-file'], 'spec render': ['md-file', 'out'], 'spec draft': ['title', 'md-file', 'html'], 'spec accept': ['draft', 'ask-before-deploy', 'no-ask-before-deploy', 'derived-from'],
   'spec revise': ['md-file', 'html', 'note'], 'spec get': [], 'spec list': [],
@@ -40,7 +41,7 @@ export const FLAGS = {
   'entity context': ['app-id', 'name', 'save'],
   'cache app': ['app-id', 'refresh'], 'cache nav': ['app-id', 'refresh'], 'cache paths': ['app-id', 'refresh'], 'cache page': ['app-id', 'refresh'], 'cache outline': ['app-id', 'root', 'depth', 'refresh'],
   'cache blocks': ['app-id', 'name', 'id', 'ids', 'match', 'field', 'limit', 'refresh'],
-  'cache grep': ['app-id', 'field', 'limit', 'refresh'], 'cache ds': ['app-id', 'name', 'id', 'refresh'], 'cache deps': ['app-id', 'refresh'],
+  'cache grep': ['app-id', 'field', 'limit', 'refresh', 'automations'], 'cache ds': ['app-id', 'name', 'id', 'refresh'], 'cache deps': ['app-id', 'refresh'],
   'cache events': ['app-id', 'name', 'refresh'], 'cache form': ['app-id', 'block', 'refresh'], 'cache keys': ['app-id', 'name', 'refresh'],
   'cache obj': ['refresh'], 'cache wf': ['contract', 'deps', 'refresh'], 'cache agent': ['refresh'],
   'cache diff': ['app-id', 'versions'], 'cache limits': [],
@@ -54,12 +55,12 @@ export const FLAGS = {
   'plan fork': ['tasks-file', 'evidence-file', 'reason'],
   'plan interrupt': ['reason'], 'plan start': [],
   'plan resume': [],
-  'plan mark-failed': ['reason'], 'plan ready': ['mark', 'agent-ids', 'no-resume', 'spread'],
+  'plan mark-failed': ['reason'], 'plan ready': ['mark', 'agent-ids', 'no-resume', 'spread', 'only'],
   'plan task': ['status', 'result-file', 'error', 'agent-name', 'answer'],
   'plan report': ['agent-name', 'report-file', 'usage-limit'],
   'plan confirm': [], 'plan reclaim': ['agent-name'],
   'plan finish': ['user-requested', 'failed', 'reason'], 'plan get': [], 'plan list': ['status'],
-  'memory remember': ['plan'], 'memory get': [], 'memory consolidate': ['file'],
+  'memory remember': ['plan'], 'memory forget': [], 'memory get': [], 'memory consolidate': ['file'],
   'feature upsert': ['file'], 'feature list': [], 'feature get': [], 'feature match': ['entities'],
   'prd list': [], 'prd get': ['version', 'part'], 'prd history': [], 'prd diff': ['part'], 'prd check': ['file'], 'prd classify': ['file', 'base'],
   'prd save': ['file', 'base', 'note', 'record-version'], 'prd approve': ['version', 'record-version', 'app-id', 'minor'],
@@ -67,13 +68,14 @@ export const FLAGS = {
   'session save': ['type', 'family', 'suggested-family', 'plan-id', 'remarks', 'remarks-file', 'remarks-only'],
   'changeset confirm': ['name', 'id', 'answer', 'password-choice'],
   'skill sessions': [], 'skill publish': ['folder', 'skill-id', 'replace'],
+  'preview pending': [],
   'workspace list': ['tenant', 'search'], 'workspace show': [],
 };
 
-export const BOOLEAN = new Set(['json', 'help', 'refresh', 'save', 'contract', 'deps', 'after-login', 'ask-before-deploy', 'no-ask-before-deploy', 'user-requested', 'failed', 'override-folder', 'remarks-only', 'minor', 'add', 'mark', 'no-resume', 'spread', 'usage-limit', 'release', 'prepare', 'created', 'go', 'preview', 'html', 'replace']);
+export const BOOLEAN = new Set(['json', 'help', 'refresh', 'automations', 'save', 'contract', 'deps', 'after-login', 'ask-before-deploy', 'no-ask-before-deploy', 'user-requested', 'failed', 'override-folder', 'remarks-only', 'minor', 'add', 'mark', 'no-resume', 'spread', 'usage-limit', 'release', 'prepare', 'created', 'go', 'preview', 'html', 'replace']);
 
 export const GLOBAL_FLAGS = Object.freeze({
-  json: 'Print the result as JSON on stdout; the one-line message goes to stderr.',
+  json: 'Print the result as JSON on stdout and nothing else, the one-line status included as `message`, so a caller may merge the two streams (2>&1) and still parse it.',
   session: 'Claude session ID. Claude supplies CLAUDE_CODE_SESSION_ID; outside Claude use one stable id for the whole CLI session.',
   help: 'Print this help, with the JSON payload schema when the command reads a file.',
 });
@@ -90,13 +92,14 @@ const ENTITY_REF = {
 const TASK_FIELDS = {
   id: 'string, required — "t1", "t2", … one per task, unique in the plan. q<n> ids ("q1", "q2", …) are the quality fix tasks plan audit writes; never use one for other work. Any other form, such as "s1", is refused.',
   title: 'string, required — the one-line name the dispatch and reports use.',
-  kind: 'string, required — object, record, automation, automation-shell, deploy, app, page-layout, page-review, page-bind, publish, ai-agent, dataset, metric, experiment, api, env-variable, connector, code-app, code-publish, graph or manual. An app task (entity { kind: "app", name, id }) creates a new app with the id the plan fixes and stores its look, or stores a look change on an existing app; every page-layout of that app waits on it. A page with a job line gets a page-review that depends on its page-bind (the page bound to its data, right after its layout), or on its page-layout when the plan does not bind the page; a bind of another page that links to it and the publish of its app wait on that review, and the page\'s own bind never does. The kind picks the agent; a publish of an ai-agent entity goes to agent-builder, and so do dataset, metric and experiment. An automation-shell needs deploy <its automation> in ## Ready when. A code-app or code-publish task works on a Code Builder app, entity kind code-app; a code-publish needs publish <its app> in ## Ready when.',
+  kind: 'string, required — object, record, automation, automation-shell, deploy, app, page-layout, page-review, page-bind, publish, ai-agent, dataset, metric, experiment, api, env-variable, connector, code-app, code-publish, graph, pipeline or manual. An app task (entity { kind: "app", name, id }) creates a new app with the id the plan fixes and stores its look, or stores a look change on an existing app; every page-layout of that app waits on it. A page with a job line gets a page-review that depends on its page-bind (the page bound to its data, right after its layout), or on its page-layout when the plan does not bind the page; a bind of another page that links to it and the publish of its app wait on that review, and the page\'s own bind never does. The kind picks the agent; a publish of an ai-agent entity goes to agent-builder, and so do dataset, metric and experiment. An automation-shell needs deploy <its automation> in ## Ready when. A code-app or code-publish task works on a Code Builder app, entity kind code-app; a code-publish needs publish <its app> in ## Ready when.',
   entity: 'EntityRef, required — { kind, name, id?, appId?, app? }. Needs a non-empty name. A page names its app in app and its app id in appId; a new app\'s pages and its publish carry the one app id this plan fixes for it.',
-  dependsOn: 'string[], required — task ids whose id or output this task uses. May be empty and must not contain its own id. A page-bind on a new page needs at least one, its page-layout; a page-bind on an existing page (an entity id, or a page Touches line with an id) may have none; a page-layout may not depend on object, record, automation, automation-shell, deploy, ai-agent, dataset, metric, experiment, api, env-variable or connector tasks. An automation task on the same automation as an automation-shell must depend on that shell. Each new app a task names has one app task, and every page-layout of an app with an app task depends on it; layouts of one app need not wait on one another. A task that depends on the page-layout of a page with a job, except that page\'s own page-bind, also depends on that page\'s page-review. A code-publish depends on every code-app task of its app.',
+  dependsOn: 'string[], required — task ids whose id or output this task uses. May be empty and must not contain its own id. A page-bind on a new page needs at least one, its page-layout; a page-bind on an existing page (an entity id, or a page Touches line with an id) may have none; a page-layout may not depend on object, record, automation, automation-shell, deploy, ai-agent, dataset, metric, experiment, api, env-variable, connector or pipeline tasks. An automation task on the same automation as an automation-shell must depend on that shell. Each new app a task names has one app task, and every page-layout of an app with an app task depends on it; layouts of one app need not wait on one another. A task that depends on the page-layout of a page with a job, except that page\'s own page-bind, also depends on that page\'s page-review. A code-publish depends on every code-app task of its app.',
   body: 'string, required — at least five lines of concrete instruction, one string with a newline between lines (a list of lines is joined). Placeholders (TBD, TBC or TODO in capitals, to be decided, handle errors, similar to, wire it up, fill in) are rejected in the body and the proof, by name; a literal in a code span or quotes, such as the picklist code `todo`, is not. An object or record task never states a count of fields, columns or indexes: it says every field the body lists.',
   proof: 'string, required — the read-back that proves this task landed; a list of lines is joined, as for body.',
   visual: 'boolean, optional — true when the Proof row marks [visual]. Set automatically from the spec when the entity is listed there.',
   deletes: 'string, optional — what the task deletes, in plain words ("the 3 TEST rows of Request", "page Old Home"). plan ready asks the person before it sends the task, in both modes, and plan confirm saves the yes. A body that names a delete tool needs it, unless the task is manual. Rows the same task created need none. Leave the key out, or set it to null, when the task deletes nothing.',
+  noReview: 'string, optional — on a page-layout of a page with no job line only: why no page-review judges it, in at least 20 characters, such as "checks are off: the builder checks its own page". A page with a job line keeps its page-review, and a layout of it that says noReview is refused.',
   audit: 'boolean, optional — true on a q<n> quality fix task that plan audit added, and only there: a q<n> task without it, or a t<n> task with it, is refused. In plan revise, keep it on every q<n> task the file lists.',
   graphNodes: 'string[], graph tasks only — the node names this task builds, each one in the spec\'s ### Context graph part; plan create refuses any other name. Empty when the stage builds no node.',
   graphEdges: 'string[], graph tasks only — the edge names this task builds, from the same part. Empty when the stage builds no edge.',
@@ -143,7 +146,7 @@ const RESULT_FIELDS = {
 };
 
 const REPORT_FIELDS = {
-  tasks: 'object[], required — one entry per task in the batch: { id, status, change?, ids, readBack, unverified, notes, error? }. status is ok, failed, not_started, auth_expired, needs_confirmation, declined or waiting. A waiting entry also has checkAfter, the minutes to wait (1 to 120). An ok entry needs a read-back line that names its entity or quotes one of its ids.',
+  tasks: 'object[], required — one entry per task in the batch: { id, status, change?, ids, readBack, unverified, notes, error?, causeElsewhere? }. causeElsewhere { kind, name or id, evidence } names another entity the fault is in, left unchanged. status is ok, failed, not_started, auth_expired, needs_confirmation, declined or waiting. A waiting entry also has checkAfter, the minutes to wait (1 to 120). An ok entry needs a read-back line that names its entity or quotes one of its ids.',
 };
 
 const BINDING_NOTE = 'TENANT_BINDING_CONFLICT: another session connected this folder to another tenant (solution connect) and used it in the last 24 hours. The same session, the same tenant or an older binding proceeds, and the binding is removed.';
@@ -168,9 +171,10 @@ const HELP = {
     required: ['--request'],
   },
   'solution resolve': {
-    summary: 'Classify what the person typed as a solution URL, id or name. A URL or id touches nothing; a name is searched on the tenant through the `solution` MCP server and returns `matches`, exact names first.',
-    args: [{ name: '<url|id|name>', description: 'A solution URL, an e_ id, or a name to search for.' }],
-    flags: { tenant: 'Tenant host. A URL for a different host is rejected.' },
+    summary: 'Classify what the person typed as a solution URL, id or name. A URL or id touches nothing; a name is searched on the tenant through the `solution-builder` MCP server (or the `solution` one, on a tenant without it) and returns `matches`, exact names first, each with `ownerName`, `status` and `modifiedAt` when the tenant answers them.',
+    args: [{ name: '<url|id|name>', description: 'A solution URL, an e_ id, or a name to search for. May be left out with --owner.' }],
+    flags: { tenant: 'Tenant host. A URL for a different host is rejected.',
+      owner: 'Optional. Who built it: an email, a platform user id, or an exact full name. Narrows a name search, or searches by builder alone.' },
     required: ['--tenant', '<url|id|name>'],
   },
   'solution handoff': {
@@ -213,9 +217,10 @@ const HELP = {
       plan: 'The plan id that carries the task.',
       approval: 'One approval the person gave, in their words or a short line. Added to approvals.',
       sent: 'One piece handed to a builder agent, in a short line. Needs --entity. Added to sent.',
-      agent: 'With --sent: the builder agent\'s name. Makes its work folder, .sessions/<sessionId>/work/<agent>/, and returns it as workFolder.',
+      agent: 'With --sent: the builder agent\'s name. Makes its work folder, .sessions/<sessionId>/work/<agent>/, and returns it as workFolder. The entity keeps that builder for the session in this solution: another name for it is refused with ENTITY_HAS_BUILDER. Without --agent, a piece on an entity that has a builder is recorded for that builder, and the answer names it as builder.',
       done: 'One piece that is done, in a short line. Needs --entity and --read-back. Added to done, and taken out of sent.',
       entity: 'With --sent or --done: the name or id of the entity the piece changes.',
+      'entity-id': 'With --sent: the id of the entity, when --entity is its name. A builder then keeps the entity under both, so a later --sent by name or by id finds the same builder.',
       'read-back': 'With --done: the line of a read made after the write that shows it. Refused unless it names --entity.',
       waiting: 'JSON value naming what the task waits for, or null.',
     },
@@ -248,13 +253,15 @@ const HELP = {
     ],
   },
   'solution locate': {
-    summary: 'For each entity link or id in the text, say where it lives compared with the solution open in this folder. It asks the same solution search as solution find.',
+    summary: 'For each entity link or id in the text, say where it lives compared with the solution open in this folder. It asks the same solution search as solution find for an app, page, object or automation; an AI agent is answered from this solution\'s own links.',
     flags: { link: 'Text holding one or more builder links or entity ids.' },
     required: ['--link'],
     notes: [
       'connected: an entity of this solution uses it or is used by it. suggested (unlinked only): one other solution that holds something linked to it.',
       'status per link: in-this-solution, in-other-solution (with solutions and their folders), unlinked-same-tenant, other-tenant, not-found, lookup-failed (with error), no-solution-here, invalid-link.',
       'A failed or partial search, or a tenant that keeps solutions in folders, is lookup-failed, never unlinked.',
+      'An AI agent is answered from this solution\'s own links: in-this-solution when it links it, otherwise lookup-failed with AGENT_SEARCH_UNSUPPORTED, because no search reads another solution\'s agents. `entity read ai-agent <id>` adds one here.',
+      'An app, or a page of one, inside a package this solution links is in-this-solution with that `package`: it belongs here through the package and needs no link of its own.',
       'Changes nothing on the tenant and nothing in this folder.',
     ],
   },
@@ -263,7 +270,8 @@ const HELP = {
     flags: { tenant: 'Tenant host to probe.' },
     required: ['--tenant'],
     notes: ['A missing record type makes the tenant local: the whole solution lifecycle then lives in records/local-store.json.',
-      'signInRegistered: true when the session was registered with the tenant (a sign-in entry, with no solution, that solution open or create replaces). A production tenant is refused instead.'],
+      'signInRegistered: true when the session was registered with the tenant (a sign-in entry, with no solution, that solution open or create replaces). A production tenant is refused instead.',
+      'environment: the environment the tenant answered at GET /api/user-context (such as uat or prod), or null when it did not answer.'],
   },
   'solution connect': {
     summary: 'Connect this folder to a tenant before any solution exists, so questions about the tenant can be answered with read-only tenant tools. Creates no solution.',
@@ -285,10 +293,12 @@ const HELP = {
       'override-folder': 'Boolean. Use this folder even though it already holds a different solution.',
       storage: 'platform or local. Defaults to the tenant storage check, or platform.',
       created: 'Boolean. The record was created a moment ago by setup through the create_solution tool: the table says Created, a handoff file that named the solution by name now names its id, and the `UnifyApps Headless` tag is added when the tool did not set it (tagged: true).',
+      workspace: 'With --created only: the workspace that create was asked for, as its exact name or id. A record that landed in another workspace is refused with WORKSPACE_MISMATCH before the folder is set up on it.',
     },
     required: ['--tenant', '--id'],
     notes: ['Needs a Claude session id: CLAUDE_CODE_SESSION_ID or --session.',
-      'The record with its specs, plans, documents and linked-asset rows is read through the tenant\'s get_solution tool, called by the CLI; a tenant without the tool is read through the entity API.', BINDING_NOTE],
+      'The record with its specs, plans, documents and linked-asset rows is read through the tenant\'s get_solution tool, called by the CLI; a tenant without the tool is read through the entity API.',
+      'The answer\'s workspace is the solution record\'s own (Global when it is in none). Everything the folder builds lands there, and a write on an item in another workspace is refused with WORKSPACE_MISMATCH.', BINDING_NOTE],
   },
   'solution create': {
     summary: 'Create a solution on the tenant and open it into this folder.',
@@ -298,11 +308,11 @@ const HELP = {
       request: 'What the person typed after /ua:setup, kept word for word on the session as openingRequest, up to 4,000 characters; a longer one is cut and openingRequestTruncated is true.',
       'override-folder': 'Boolean. Use this folder even though it already holds a different solution.',
       storage: 'platform or local. Defaults to the tenant storage check, or platform.',
-      prepare: 'Boolean. Run the folder and name checks and post nothing. Answers via: tool (call create_solution with the returned tool.arguments, then solution open --created) or cli (local storage, or any workspace but Global: run this command again without --prepare).',
+      prepare: 'Boolean. Run the folder, name and workspace checks and post nothing. Answers via: tool (call create_solution with the returned tool.arguments, then solution open --created, with --workspace when one was named) or cli (local storage: run this command again without --prepare).',
       workspace: 'The tenant workspace the solution is created in, as its exact name or id (workspace list). Left out, or "global", creates it outside every workspace. Everything the folder builds afterwards lands in this workspace.',
     },
     required: ['--tenant', '--name'],
-    notes: ['A workspace other than Global always answers via: cli, because create_solution takes no workspace; the CLI create sends the workspace header and reads the record back to prove it landed there.',
+    notes: ['With a workspace other than Global, --prepare answers tool.arguments { name, workspaceId }, and a create without --prepare refuses with WORKSPACE_MISMATCH a record the tenant made in another workspace.',
       'A 5xx from the platform marks the error localFallback: true; rerun with --storage local to continue in this folder.',
       'Setup creates through the create_solution tool: --prepare first, the tool call, then solution open --created. This command without --prepare is the path for local storage and for a tenant that does not serve the tool.', BINDING_NOTE],
   },
@@ -431,87 +441,87 @@ const HELP = {
   'cache page': {
     summary: 'One page as counts and names: blocks by component type, its variables, its layout slots and its data sources.',
     args: [{name: "<page>", description: "The page's id, the slug in its builder URL, or its name."}],
-    flags: { 'app-id': 'Owning app: its id, or the name the platform shows.', refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.' },
-    required: ['--app-id', '<page>'],
+    flags: { 'app-id': 'Owning app: its id, or the name the platform shows. Optional: without it, the one cached app that holds the page is used.', refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.' },
+    required: ['<page>'],
   },
   'cache outline': {
     summary: 'The parentId tree of a page as componentType and displayName, each block\'s children in their stored content.blockIds order, then its slots — get_page_outlines view=tree from the local snapshot.',
     args: [{name: "<page>", description: "The page's id, the slug in its builder URL, or its name."}],
     flags: {
-      'app-id': 'Owning app: its id, or the name the platform shows.',
+      'app-id': 'Owning app: its id, or the name the platform shows. Optional: without it, the one cached app that holds the page is used.',
       root: 'Block id to start the tree at. Without it every root block of the page is shown.',
       depth: 'How many levels below the root to show. Without it the whole tree is shown.',
       refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.',
     },
-    required: ['--app-id', '<page>'],
+    required: ['<page>'],
   },
   'cache blocks': {
     summary: 'The blocks of a page by displayName, id or pattern — get_blocks, which takes ids only, resolved by name from the local snapshot.',
     args: [{name: "<page>", description: "The page's id, the slug in its builder URL, or its name."}],
     flags: {
-      'app-id': 'Owning app: its id, or the name the platform shows.',
+      'app-id': 'Owning app: its id, or the name the platform shows. Optional: without it, the one cached app that holds the page is used.',
       name: "A block's exact displayName.",
       id: "A block's id, such as b_VZZj0, or several separated by commas, such as b_VZZj0,b_OZxpE. An id not on the page is named under notFound.",
       ids: 'Same as --id: the plural alias, for a comma-separated list of block ids.',
       match: 'Regular expression matched against displayName and componentType.',
-      field: 'Print only this path of each matched block, such as component.appearance or visibility.',
+      field: 'Print only this path of each matched block, such as component.appearance, visibility or events.0.action. Several paths, separated by commas, print one value per path.',
       limit: 'How many matched blocks to print. Default 10, or every id an --id list names.',
       refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.',
     },
-    required: ['--app-id', '<page>'],
+    required: ['<page>'],
     notes: ['Needs one of --name, --id, --match or --field. A whole page is what cache outline is for.'],
   },
   'cache grep': {
-    summary: 'Every block, page function, page variable and data source of every cached page whose text, name, binding or config matches a pattern — search_app across apps, with no round trip.',
-    args: [{ name: '<pattern>', description: 'Regular expression, matched case-insensitively against every string in each block.' }],
+    summary: 'Every block, page function, page variable and data source of every cached page whose text, name, binding or config matches a pattern — search_app across apps, with no round trip. With --automations, every node of every cached automation instead.',
+    args: [{ name: '<pattern>', description: 'Regular expression, matched case-insensitively against every string in each block, or in each node with --automations.' }],
     flags: {
+      automations: 'Boolean. Search every cached automation\'s nodes (title, resource, inputs and stored config) instead of the pages. The cache holds no TypeScript source, so match on what a node stores. Takes no --app-id, --field or --refresh.',
       'app-id': 'Owning app: its id, or the name the platform shows. Without it every cached app of this solution is scanned.',
-      field: 'Search only this path of each block, such as component.appearance.',
+      field: 'Search only this path of each block, such as component.appearance. Several paths, separated by commas, search each.',
       limit: 'How many hits to print. Default 50.',
       refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant. Needs --app-id.',
     },
     required: ['<pattern>'],
-    notes: ['At most three hits per block, so one block cannot fill the answer; the count still reports the rest.'],
+    notes: ['At most three hits per block (per node with --automations), so one block cannot fill the answer; the count still reports the rest.'],
   },
   'cache ds': {
     summary: 'The data sources of a page with the automation each calls, its parameters, and the blocks that consume it — get_data_sources from the local snapshot.',
     args: [{name: "<page>", description: "The page's id, the slug in its builder URL, or its name. Leave it out to list the data sources of every cached page of the app."}],
     flags: {
-      'app-id': 'Owning app: its id, or the name the platform shows.',
+      'app-id': 'Owning app: its id, or the name the platform shows. With a page it is optional: the one cached app that holds the page is used. Without a page it is required.',
       name: 'One data source by its name: printed in full, with what each parameter is bound to. Without a page, every cached page of the app is searched.',
       id: 'One data source by its id, printed the same way.',
       refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.',
     },
-    required: ['--app-id'],
   },
   'cache deps': {
     summary: 'The edges a page declares, from every block dpOn and dataSourceIds — get_dependency_graph from the local snapshot, without its dangling references, which only get_dependency_graph reads.',
     args: [{name: "<page>", description: "The page's id, the slug in its builder URL, or its name."}],
-    flags: { 'app-id': 'Owning app: its id, or the name the platform shows.', refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.' },
-    required: ['--app-id', '<page>'],
+    flags: { 'app-id': 'Owning app: its id, or the name the platform shows. Optional: without it, the one cached app that holds the page is used.', refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.' },
+    required: ['<page>'],
   },
   'cache events': {
     summary: 'Every event chain on a page — the page\'s own events (such as onPageLoad), each block\'s events and each data source\'s success and failure callbacks — with the action type and its target by name. The event half of get_blocks and get_data_sources, from the local snapshot.',
     args: [{name: "<page>", description: "The page's id, the slug in its builder URL, or its name."}],
     flags: {
-      'app-id': 'Owning app: its id, or the name the platform shows.',
+      'app-id': 'Owning app: its id, or the name the platform shows. Optional: without it, the one cached app that holds the page is used.',
       name: 'One block or data source, by displayName or id: its events and every chain its actions lead to, such as a button, the form it submits and the data source that form triggers.',
       refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.',
     },
-    required: ['--app-id', '<page>'],
+    required: ['<page>'],
   },
   'cache form': {
     summary: 'Each Form block\'s fields in order, with type, label, widget, required, limits, lookup data source and the binding that reads each. list_form_fields from the local snapshot.',
     args: [{name: "<page>", description: "The page's id, the slug in its builder URL, or its name."}],
-    flags: { 'app-id': 'Owning app: its id, or the name the platform shows.', block: 'One Form block, by displayName or id. Without it every Form on the page is shown.', refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.' },
-    required: ['--app-id', '<page>'],
+    flags: { 'app-id': 'Owning app: its id, or the name the platform shows. Optional: without it, the one cached app that holds the page is used.', block: 'One Form block, by displayName or id. Without it every Form on the page is shown.', refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.' },
+    required: ['<page>'],
     notes: ['A form whose fields come from another source than its own schema shows no fields here; list_form_fields reads those.'],
   },
   'cache keys': {
     summary: 'The names a binding on a page can read that the snapshot holds — page variables and functions, page and app data sources, form fields — each with its expression.',
     args: [{name: "<page>", description: "The page's id, the slug in its builder URL, or its name."}],
-    flags: { 'app-id': 'Owning app: its id, or the name the platform shows.', name: 'One page function or variable, by its name or id, printed whole: a function with its body.', refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.' },
-    required: ['--app-id', '<page>'],
+    flags: { 'app-id': 'Owning app: its id, or the name the platform shows. Optional: without it, the one cached app that holds the page is used.', name: 'One page function or variable, by its name or id, printed whole: a function with its body.', refresh: 'Boolean. Re-read this entity from the tenant first, then answer from the fresh copy. The only network call in the cache area; it links nothing and writes nothing to the tenant.' },
+    required: ['<page>'],
     notes: ['Not in the cache: the keys inside a data source\'s data (get_data_source_output_schemas), the keys a block exposes of itself (the block\'s knowledge sheet), and storage keys, page inputs and params, user attributes and environment variable names (get_context_keys).'],
   },
   'cache obj': {
@@ -543,10 +553,10 @@ const HELP = {
     summary: 'Two cached versions of one page, block by block: what was added, removed and changed. No tenant tool answers this.',
     args: [{name: "<page>", description: "The page's id, the slug in its builder URL, or its name."}],
     flags: {
-      'app-id': 'Owning app: its id, or the name the platform shows.',
+      'app-id': 'Owning app: its id, or the name the platform shows. Optional: without it, the one cached app that holds the page is used.',
       versions: 'Two cached version numbers, newest first or in any order, as 1732,1731. Without it the two newest cached versions are compared.',
     },
-    required: ['--app-id', '<page>'],
+    required: ['<page>'],
     notes: ['Each cached version is its own immutable file, so this is the local history of the page: the newest 10 are kept.'],
   },
   'cache limits': {
@@ -591,7 +601,7 @@ const HELP = {
   'entity link': {
     summary: 'Print the platform link for one entity, or with --refs the links and the entity table of several, for a build done outside a plan. An app, code-app or page also gets its preview link, the live view to open in the Claude desktop browser pane.',
     args: [
-      { name: '<kind>', description: 'object, record, automation, app, code-app, page, connection, ai-agent, knowledge-set, dataset, metric, experiment, api_group, api, client, access_profile, policy, env_variable, connector, solution or changeset.' },
+      { name: '<kind>', description: 'object, record, automation, app, code-app, page, connection, ai-agent, knowledge-set, dataset, metric, experiment, api_group, api, client, access_profile, policy, env_variable, connector, graph, pipeline, solution or changeset.' },
       { name: '<id>', description: 'Platform id of the entity.' },
     ],
     flags: {
@@ -711,12 +721,13 @@ const HELP = {
     required: ['<planId>', '--reason'],
   },
   'plan ready': {
-    summary: 'Re-fetch the plan and group its ready work into one batch per builder agent (app work: one batch per page, each on a new agent unless it is a retry; code app work: one batch per app, back to the agent that last worked on it), with the deploys and publishes waiting for a yes and the manual tasks. While a done page task of a MOBILE app has no settled page quality audit, the publish of that page\'s app is held: heldForQuality names each held publish that would otherwise be ready (an AI agent\'s or another app\'s publish is not held), and progress ends with · page quality pending. next is exactly the one pass line once it is the only step left: every page task, page review and quality fix task of the plan settled, no batch to send, nothing to ask, nothing running or waiting. A plain call with no --mark returns the same next and progress.',
+    summary: 'Re-fetch the plan and group its ready work into one batch per builder agent (app work: one batch per page, on a new agent for a page no done task of this plan built yet, else back to the agent that last built that page; code app work: one batch per app, back to the agent that last worked on it), with the deploys and publishes waiting for a yes and the manual tasks. While a done page task of a MOBILE app has no settled page quality audit, the publish of that page\'s app is held: heldForQuality names each held publish that would otherwise be ready (an AI agent\'s or another app\'s publish is not held), and progress ends with · page quality pending. next is exactly the one pass line once it is the only step left: every page task, page review and quality fix task of the plan settled, no batch to send, nothing to ask, nothing running or waiting. A plain call with no --mark returns the same next and progress.',
     args: [{ name: '<planId>', description: 'The running plan.' }],
     flags: { mark: 'Boolean. Also mark every batch that needs no answer running in one write, write each batch\'s message file, and reply with send, ask, progress and the exact next calls.',
       'agent-ids': 'With --mark. The agentId each Agent() call returned since the last plan ready, as <agentName>=<agentId> pairs separated by commas. They are kept in the session state, and a later resume sends to that id instead of the name.',
       'no-resume': 'Boolean. With --mark. This Claude session has no SendMessage (no such tool, or it is disabled). The session state keeps it, and from then on every batch starts a new agent with a new name, so next holds only Agent() calls.',
-      spread: 'Boolean. With --mark. The person asked for this plan\'s work to run in parallel: each fde-agent, automation-agent and agent-builder batch then holds one task, so ready tasks go to more agents at once, up to the cap. The session state keeps it for this plan.' },
+      spread: 'Boolean. With --mark. The person asked for this plan\'s work to run in parallel: each fde-agent, automation-agent and agent-builder batch then holds one task, so ready tasks go to more agents at once, up to the cap. The session state keeps it for this plan.',
+      only: 'Comma-separated task ids: only these may be sent this call, so a caller that schedules the tasks itself sends exactly the ones it picked. Every other ready task stays pending, and next speaks of these tasks alone: "Every task --only names is done." once none is left.' },
     required: ['<planId>'],
     exitCodes: { 0: 'The plan is in progress; batches (or send, with --mark) holds the work to send.', 5: 'The plan is not in progress; stop sending work.' },
     notes: ['A batch names its agent. resume is true when this Claude session already started that agent.',
@@ -827,7 +838,7 @@ const HELP = {
     required: ['--folder'],
   },
   'workspace list': {
-    summary: 'List the tenant workspaces this person may open, Global first. A workspace groups apps, objects, automations and solutions on a tenant; the platform\'s API calls it a project. `only` names the single workspace to default to when the person belongs to exactly one.',
+    summary: 'List the tenant workspaces this person may open, Global first. A workspace groups apps, objects, automations and solutions on a tenant; the platform\'s API calls it a project. `only` names the single workspace to take without asking when the person belongs to exactly one.',
     args: [],
     flags: {
       tenant: 'Tenant host. Defaults to the open solution\'s tenant, or the tenant this folder is connected to.',
@@ -837,7 +848,7 @@ const HELP = {
       'listedAll is false when there are more workspaces than one listing can hold, so a name that matched nothing is not proof it does not exist.'],
   },
   'workspace show': {
-    summary: 'Report the workspace this folder\'s solution works in. Everything UnifyApps Headless creates here lands in that workspace, and an item in another workspace is refused with WORKSPACE_MISMATCH.',
+    summary: 'Report the workspace this folder\'s solution works in. Everything UnifyApps Headless creates here lands in that workspace, and a write on an item in another workspace is refused with WORKSPACE_MISMATCH.',
     args: [], flags: {},
   },
   'changeset confirm': {
@@ -858,6 +869,15 @@ const HELP = {
       { name: '<text>', description: 'The line to remember, in the person\'s terms: the bare fact. The date and the label (the plan title, or "session") are added for you.' },
     ],
     flags: { plan: 'Plan id whose title labels the line instead of "session".' },
+    required: ['<section>', '<text>'],
+  },
+  'memory forget': {
+    summary: 'Remove one line from solution memory, when the work proved it wrong or it is no longer true.',
+    args: [
+      { name: '<section>', description: 'decisions, corrections, errors or notes.' },
+      { name: '<text>', description: 'The line to remove, in the person\'s terms: the bare fact, or the whole line as `memory get` shows it.' },
+    ],
+    flags: {},
     required: ['<section>', '<text>'],
   },
   'memory get': { summary: 'Read solution memory, its line count and whether it is over the 500-line cap.', flags: {} },
@@ -995,6 +1015,13 @@ const HELP = {
     flags: {},
     exitCodes: { 0: 'The newest approved version of every PRD passes its check; any older one that failed is listed under earlier.', 1: 'PRD_TAMPERED: the newest approved version of a PRD was changed after its approval.' },
   },
+  'preview pending': {
+    summary: 'The pages the Claude desktop browser pane should show now: the builder or preview page of every object, automation and page a UnifyApps Headless write landed since the last call, by this session or its builder agents, as the latest URL per tab (objects, automations, app) in that order. Then the rows count as shown. File work only: no tenant call, no reasoning. Also returns watch, the tail command a Monitor runs on the queue file so every later write wakes the session.',
+    flags: {},
+    exitCodes: { 0: 'rows holds what to open now; empty when nothing new was written.' },
+    notes: ['Open each row with the pane tool as ua-change § Open the preview says; never open a line of the queue file itself.',
+      'Rows come from the hook on the write tools (apply_object_batch, compile_and_save_workflow, deploy_workflow, create_app, create_pages, apply_page_edits, update_pages). A write a script makes through tool-calls.mjs is not recorded.'],
+  },
   'session save': {
     summary: 'Save this UnifyApps Headless session with a transcript, or save a compact remarks-only report. Run by /ua:give-feedback, when the person asks.',
     flags: {
@@ -1096,10 +1123,18 @@ function renderIndex(area) {
   const out = ['Use `ua <area> <command> [arguments] [--json]`.', '',
     'Run `ua <area> <command> --help` for a command\'s flags and its JSON payload schema.', ''];
   for (const [name, commands] of Object.entries(areas)) {
-    out.push(name, ...describeList(commands.map((command) => {
+    const rows = describeList(commands.map((command) => {
       const key = `${name} ${command}`;
       return [command, HELP[key] ? HELP[key].summary : ''];
-    })), '');
+    }));
+    // One area's help also gives each command's usage line, so a reader sees
+    // every flag in one call instead of one --help per command.
+    const indent = ' '.repeat(4 + Math.max(...commands.map((command) => command.length)));
+    const withUsage = rows.flatMap((row, index) => {
+      const key = `${name} ${commands[index]}`;
+      return area && HELP[key] ? [row, indent + usageLine(key, HELP[key]).replace(' [--json] [--session <id>]', '')] : [row];
+    });
+    out.push(name, ...withUsage, ...(area ? ['', 'Every command also takes [--json] [--session <id>].'] : []), '');
   }
   return out.join('\n').trimEnd();
 }

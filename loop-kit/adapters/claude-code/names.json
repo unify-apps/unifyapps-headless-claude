@@ -1,0 +1,9 @@
+{
+  "plugin-root": "${CLAUDE_PLUGIN_ROOT}",
+  "adapter": "loop-kit/adapters/claude-code",
+  "ask-tool": "AskUserQuestion",
+  "tool-loader": "ToolSearch (query `select:<name>,<name>`)",
+  "tool-prefix": {
+    "object": "mcp__plugin_ua_object__"
+  }
+}

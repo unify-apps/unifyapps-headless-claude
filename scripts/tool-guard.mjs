@@ -10,9 +10,12 @@
 // hold a test user's sign-in and the browser profiles signed in with it.
 // Hooks in a plugin agent's frontmatter are ignored, so the check lives here.
 // The main session and other agents pass through untouched, except for the one
-// check every caller meets: a copy below the oldest supported version.
+// check every caller meets: a copy below the oldest supported version. The main
+// session also meets a loop's start check before the loop's first builder,
+// browser or device step (folder/loop-start-gate.mjs).
 import './lib/runtime-path.mjs'; // first: UnifyApps Headless's own runtimes on PATH, for the programs this starts
 import fs from 'node:fs';
+import { startCheckDenyReason } from './folder/loop-start-gate.mjs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,13 +26,19 @@ import { checkoutContaining } from './folder/code-checkout.mjs';
 
 /** The builder name the guard keys on. Claude Code passes a builder as `ua:<name>`. */
 const canonicalAgent = (agentType) => String(agentType ?? '').trim();
+import { HOST_FOLDER_FILES } from './folder/host-files.mjs';
+import { clientHost, UNIFYAPPS_HOST } from './lib/client-host.mjs';
 
 // Files that run code or steer Claude in a later session. Blocked at any depth.
 const PROTECTED = new Set([
   '.claude', '.git', '.mcp.json', '.envrc', '.vscode', 'CLAUDE.md', 'CLAUDE.local.md',
-  // AGENTS.md is this plugin's own guide. A code app's checkout keeps Code
-  // Builder's own agent rules in .agents/rules, which people edit in Code Builder.
-  'AGENTS.md', '.agents',
+  // The guide and settings folders of any coding agent a person may open this
+  // folder in later, the UnifyApps app's among them, and a code app's own agent
+  // rules (.agents/rules), which people edit in Code Builder. AGENTS.md is this
+  // plugin's own guide.
+  'AGENTS.md', HOST_FOLDER_FILES[UNIFYAPPS_HOST].folder,
+  'GEMINI.md', '.gemini', '.codex', '.agents', '.opencode', 'opencode.json', '.kiro', '.agent',
+  '.cursor', '.cursorrules', '.windsurf', '.windsurfrules',
   // A builder plants code here today; a person runs it later with npm, git,
   // a shell, or an editor, outside anything this hook can see.
   'package.json', '.npmrc', '.yarnrc', '.yarnrc.yml', '.husky', '.github', '.gitlab-ci.yml', 'Makefile', 'GNUmakefile',
@@ -42,7 +51,7 @@ const PROTECTED_LOWER = new Set([...PROTECTED].map((name) => name.toLowerCase())
 const FILE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 // Windows has a PowerShell tool beside, or instead of, Bash.
 const SHELL_TOOLS = new Set(['Bash', 'PowerShell']);
-const WRITE_DENY = 'UnifyApps Headless builder agents may write only inside the working folder or the system temp folder, and never to .claude, .git, CLAUDE.md, AGENTS.md, package.json, shell startup files or other files that run code later.';
+const WRITE_DENY = 'UnifyApps Headless builder agents may write only inside the working folder or the system temp folder, and never to .claude, .unifyapps, .git, CLAUDE.md, AGENTS.md, package.json, shell startup files or other files that run code later.';
 
 // The file may not exist yet, so resolve its nearest existing folder. That
 // also resolves a symlink that points out of the working folder.
@@ -276,12 +285,12 @@ function reachesSignIn(input, file, { search = false } = {}) {
 function readDenyReason(input) {
   const args = input?.tool_input ?? {};
   if (input.tool_name === 'Read') {
-    const file = String(args.file_path ?? '');
+    const file = String(args.file_path ?? '').replaceAll('\\', '/');
     if (SIGN_IN_NAME.test(file) || PROFILE_PATH.test(file)) return SIGN_IN_DENY;
     return file && (SECRET_TEXT.test(file) || reachesSignIn(input, file)) ? SECRET_DENY : null;
   }
   if (input.tool_name === 'Grep') {
-    if ([args.path, args.glob, args.pattern].some((value) => PRIVATE_FOLDER.test(String(value ?? '')))) return SIGN_IN_DENY;
+    if ([args.path, args.glob, args.pattern].some((value) => PRIVATE_FOLDER.test(String(value ?? '').replaceAll('\\', '/')))) return SIGN_IN_DENY;
     if ([args.path, args.glob].some((value) => SECRET_TEXT.test(String(value ?? '')))) return SECRET_DENY;
     return reachesSignIn(input, String(args.path || '.'), { search: true }) ? SECRET_DENY : null;
   }
@@ -317,6 +326,13 @@ function insideGateFiles(target) {
 // MultiEdit's edits.
 const writtenText = (args) => [args.content, args.new_string, args.new_source, ...(Array.isArray(args.edits) ? args.edits.map((edit) => edit?.new_string) : [])]
   .filter((text) => typeof text === 'string').join('\n');
+// In Claude Code a command that sets UA_CLIENT_HOST would be answered as the UnifyApps app, with
+// that app's files and checks. Only an assignment is refused, from any caller: `NAME=`, `NAME:=`, a quoted
+// `'NAME'=` or PowerShell's `$env:NAME =`, never `==` or a read. Like the gates above it is a text
+// match: a name built from pieces still gets past. The app sets the variable itself, so there it is off.
+const HOST_ASSIGNMENT = /(?<![\w$])UA_CLIENT_HOST["']?:?=(?!=)|\$env:UA_CLIENT_HOST\s*=(?!=)/iu;
+const HOST_DENY = 'In Claude Code a command may not set UA_CLIENT_HOST: it names the UnifyApps app, which only the app sets. Run the command without it.';
+
 export function approvalsDenyReason(input) {
   const args = input?.tool_input ?? {};
   if (FILE_TOOLS.has(input?.tool_name)) {
@@ -331,7 +347,9 @@ export function approvalsDenyReason(input) {
     return match ? gateDeny('the text written', match) : null;
   }
   if (!SHELL_TOOLS.has(input?.tool_name)) return null;
-  const match = gateMatch(String(args.command ?? ''));
+  const command = String(args.command ?? '');
+  if (clientHost() !== UNIFYAPPS_HOST && HOST_ASSIGNMENT.test(command)) return HOST_DENY;
+  const match = gateMatch(command);
   return match ? gateDeny('the command', match) : null;
 }
 
@@ -356,7 +374,7 @@ async function main() {
   let input = null, reason;
   try {
     input = JSON.parse(text);
-    reason = denyReason(input);
+    reason = denyReason(input) ?? startCheckDenyReason(input);
   } catch {
     // Fail closed for a builder, open for everyone else: a broken guard must
     // never let a builder through, and must never block the person's own work.

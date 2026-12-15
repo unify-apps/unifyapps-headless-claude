@@ -3,15 +3,17 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { UaError, toLinkedEntity } from '../lib/contracts.mjs';
-import { workspaceAllows, workspaceReadPath } from '../lib/workspace-gate.mjs';
-import { resolveWorkspace, workspaceOf, workspaceOfEntity } from '../platform/workspaces.mjs';
 import { assertHome, assertLocalPath, atomicFile, readJsonFile } from '../lib/session-paths.mjs';
+import { isGlobalWorkspace, workspaceAllows, workspaceReadPath } from '../lib/workspace-gate.mjs';
+import { resolveWorkspace, workspaceOf, workspaceOfEntity } from '../platform/workspaces.mjs';
 import { cacheRecords, readRecord, readRecords } from './local.mjs';
 import {
   readCachedInterfaceContext,
   readCachedPageBody as readInterfacePageBody,
   readCachedPageContext as readInterfacePageContext,
+  listPackageApps,
   readInterfaceManifest,
+  readPackageApps,
   refreshInterface,
   refreshInterfaceCache,
 } from './interface-cache.mjs';
@@ -228,6 +230,39 @@ const linkedAssetType = 'solution_linked_assets';
  * old `linkedEntities` field of a solution linked before those rows existed
  * (2026-10-02). That field is read here and never written.
  */
+/** The linked package this app sits in, read from the folder's copies, or null. */
+export function linkedPackageOf(home, appId) {
+  if (!home || !entityPartPattern.test(String(appId ?? ''))) return null;
+  const parent = readCachedEntity(home, 'e_interface', appId)?.entity?.properties?.parentInterfaceId;
+  if (!parent || !isCachedPackage(home, parent)) return null;
+  const solution = readRecord(home, 'solution');
+  return solutionLinks(solution, readRecords(home, 'asset')).some(ref => ref?.type === 'e_interface' && ref.id === parent) ? parent : null;
+}
+
+function isCachedPackage(home, interfaceId) {
+  if (!entityPartPattern.test(String(interfaceId ?? ''))) return false;
+  return readCachedEntity(home, 'e_interface', interfaceId)?.entity?.properties?.type === 'package';
+}
+
+/**
+ * The apps a solution holds: each linked app, then each app inside a linked
+ * package, as the last refresh listed it, naming that package. An app both
+ * linked and inside a package is listed once, as linked.
+ */
+export function solutionApps(home, refs) {
+  const linked = [...new Set(refs.filter(ref => ref?.type === 'e_interface' && ref.id).map(ref => ref.id))];
+  const seen = new Set(linked);
+  const apps = linked.map(id => ({ id }));
+  for (const packageId of linked.filter(id => isCachedPackage(home, id))) {
+    for (const id of readPackageApps(home, packageId) ?? []) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      apps.push({ id, package: packageId });
+    }
+  }
+  return apps;
+}
+
 export function solutionLinks(solution, assets = []) {
   return [
     ...(Array.isArray(solution?.properties?.linkedEntities) ? solution.properties.linkedEntities : []),
@@ -268,11 +303,7 @@ async function upsertLinkedAsset(ctx, linked, known = null) {
   return record;
 }
 
-// Links every ref to the solution with its `solution_linked_assets` row: one
-// read of the rows, then a row made for each missing one. Linking 600 existing
-// objects is then one command, not 600 searches. The solution record itself is
-// not written: its `linkedEntities` field is discontinued.
-/** The entity read that answers one ref's workspace, or null for a kind no read can say. */
+/** The entity read that answers one ref's tenant workspace, or null for a kind no read can say. */
 function workspacePathFor(ref) {
   if (ref?.kind === 'app' || ref?.kind === 'code-app') return workspaceReadPath('app', ref.id);
   if (ref?.kind === 'page') return ref.appId ? workspaceReadPath('app', ref.appId) : null;
@@ -282,25 +313,22 @@ function workspacePathFor(ref) {
 }
 
 /**
- * Refuse to link an entity that lives in another workspace.
+ * Refuse to link an entity that lives in another tenant workspace.
  *
  * A link says the entity belongs to this solution, and a solution cannot own
  * what it may not change: every write on it is refused by the bridge's own gate.
- * Reading and caching such an entity is still fine — that is how an app in
- * another workspace is looked at — so only the link is stopped. An item that
- * belongs to no workspace is refused too: a solution in a workspace holds that
- * workspace and nothing else. A solution in no workspace links anything.
+ * Reading and caching such an entity is still fine, so only the link is
+ * stopped. An item that belongs to no workspace is refused too: a solution in a
+ * workspace holds that workspace and nothing else. A solution in Global links
+ * anything and reads nothing here.
  *
  * A read that cannot say where an entity lives passes: a refusal built on a
  * failed read would block work that is allowed.
  */
 export async function assertLinkable(ctx, refs) {
   const tenant = ctx?.state?.tenant;
-  if (!tenant) return;
-  const workspaceId = ctx.state.workspaceId ?? null;
-  // A solution in no workspace links anything: Global is the view without a
-  // workspace, and its screens list every workspace's items.
-  if (!workspaceId || Number(workspaceId) === 0) return;
+  const workspaceId = ctx?.state?.workspaceId;
+  if (!tenant || isGlobalWorkspace(workspaceId) || ctx.state.storage === 'local') return;
   const here = workspaceOf(ctx.state);
   const seen = new Set();
   for (const ref of refs) {
@@ -313,14 +341,20 @@ export async function assertLinkable(ctx, refs) {
     // Only on the refusal is the workspace's name worth a call: the person has to
     // recognise it to know which folder opens that work.
     const named = await resolveWorkspace(tenant, found.id).catch(() => found);
-    throw new UaError('WORKSPACE_MISMATCH', undefined, {
-      asset: `The ${ref.kind} \`${ref.id}\``, assetWorkspace: named.name, solutionWorkspace: here.name,
-    });
+    throw new UaError('WORKSPACE_MISMATCH', { asset: `The ${ref.kind} \`${ref.id}\``, assetWorkspace: named.name, solutionWorkspace: here.name });
   }
 }
 
+// Links every ref to the solution with its `solution_linked_assets` row: one
+// read of the rows, then a row made for each missing one. Linking 600 existing
+// objects is then one command, not 600 searches. The solution record itself is
+// not written: its `linkedEntities` field is discontinued.
 export async function linkEntityRefs(ctx, refs) {
-  const linked = [...new Map(refs.map(toLinkedEntity).filter(Boolean).map(item => [`${item.type}:${item.id}`, item])).values()];
+  // An app inside a package the solution links already belongs to it. The
+  // platform gives such an app no row of its own: one would show it twice.
+  const linked = [...new Map(refs.map(toLinkedEntity).filter(Boolean)
+    .filter(item => item.type !== 'e_interface' || !linkedPackageOf(ctx.home, item.id))
+    .map(item => [`${item.type}:${item.id}`, item])).values()];
   if (!linked.length) return [];
   const known = linked.length > 1 ? await ctx.service.search(linkedAssetType, 'solution_id', ctx.state.solutionId) : null;
   for (const item of linked) await upsertLinkedAsset(ctx, item, known);
@@ -411,10 +445,24 @@ const recentlyCached = (snapshot, at) => {
 export async function refreshLinkedEntities(home, service, solution, assets = []) {
   const refs = solutionLinks(solution, assets);
   const interfaceIds = refs.filter(ref => ref?.type === 'e_interface' && ref.id).map(ref => ref.id);
-  const interfaces = await refreshInterfaceCache(home, service, interfaceIds, {
+  const appReads = {
     cacheEntity: entity => cacheEntity(home, entity, { source: 'solution-refresh' }),
     readEntity: (type, id) => readCachedEntity(home, type, id),
-  });
+  };
+  const linkedApps = await refreshInterfaceCache(home, service, interfaceIds, appReads);
+  // A linked package brings the apps inside it, which have no link row of their
+  // own. They are read only once the package itself is, because its record is
+  // what says it is a package.
+  const packages = service.listPackageApps
+    ? await listPackageApps(home, service, interfaceIds.filter(id => isCachedPackage(home, id)))
+    : { appIds: [], stale: [] };
+  const linkedSet = new Set(interfaceIds);
+  const packageApps = await refreshInterfaceCache(home, service, packages.appIds.filter(id => !linkedSet.has(id)), appReads);
+  const interfaces = {
+    refreshed: linkedApps.refreshed + packageApps.refreshed,
+    stale: [...linkedApps.stale, ...packages.stale, ...packageApps.stale],
+    managedKeys: new Set([...linkedApps.managedKeys, ...packageApps.managedKeys]),
+  };
   // A copy whose entity is no longer linked to the solution is not read again:
   // a refresh would otherwise re-read everything the folder ever cached, for as
   // long as the folder lives, and its cost would only ever grow. Two kinds of
@@ -591,7 +639,7 @@ export function cachedIdFor(home, entityType, token, { among = null } = {}) {
   const allowed = id => !among || among.has(id);
   if (entityPartPattern.test(text) && allowed(text) && readCachedEntity(home, entityType, text)) return text;
   const wanted = text.toLowerCase();
-  const found = wanted ? listCachedEntities(home).filter(snapshot => snapshot.entityType === entityType && allowed(snapshot.id)
+  const found = wanted ? listCachedEntities(home, { entityType }).filter(snapshot => allowed(snapshot.id)
     && [nameOf(snapshot.entity), snapshot.entity?.properties?.slug].some(value => String(value ?? '').trim().toLowerCase() === wanted)) : [];
   if (found.length > 1) throw new UaError('USAGE', `More than one cached ${entityType} is named ${text}: ${found.map(snapshot => snapshot.id).join(', ')}. Use its id.`);
   return found[0]?.id ?? null;
@@ -603,12 +651,14 @@ export function readCachedSolutionContext(home) {
   if (!solution) return { status: 'miss', reason: 'solution-not-cached' };
   const refs = solutionLinks(solution, readRecords(home, 'asset'));
   const stale = [];
-  const apps = refs.filter(ref => ref?.type === 'e_interface' && ref.id).map(ref => {
+  const apps = solutionApps(home, refs).map(ref => {
+    const inPackage = ref.package ? { package: ref.package } : {};
     const context = readCachedAppContext(home, ref.id);
-    if (context.status !== 'hit') return { id: ref.id, status: context.status, reason: context.reason };
+    if (context.status !== 'hit') return { id: ref.id, ...inPackage, status: context.status, reason: context.reason };
     stale.push(...context.stalePages.map(pageId => `e_component:${pageId}`));
     return {
       id: ref.id,
+      ...inPackage,
       status: 'hit',
       name: nameOf(context.interface),
       version: context.interface.version ?? null,
@@ -649,12 +699,13 @@ export function readCachedSolutionContext(home) {
   };
 }
 
-export function listCachedEntities(home) {
+/** Every cached entity at its newest version. `entityType` reads only that type's folder: a folder of 19 apps holds 1,790 page files, and reading them all to list the apps took 3 s. */
+export function listCachedEntities(home, { entityType = null } = {}) {
   const root = assertLocalPath(path.join(assertHome(home), 'entities'), assertHome(home));
   if (!fs.existsSync(root)) return [];
   const latest = new Map();
   for (const item of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!item.isDirectory() || !entityPartPattern.test(item.name)) continue;
+    if (!item.isDirectory() || !entityPartPattern.test(item.name) || (entityType && item.name !== entityType)) continue;
     const directory = path.join(root, item.name);
     for (const name of fs.readdirSync(directory)) {
       if (!name.endsWith('.json')) continue;

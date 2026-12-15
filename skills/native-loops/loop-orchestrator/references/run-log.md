@@ -31,6 +31,9 @@ required, the other keys depend on the type. The report reads these:
 | `issue` | issues found, fixed, reopened, verified, escalated | `id` or `ids`, `status` (`found · fixed · reopened · verified · open · regressed · platform · escalated`), `page`, `severity` |
 | `publish`, `deploy`, `commit`, `writeback` | a release, after its read-back | `app` or `automation` or `files`, `version`, the read-back line |
 | `error` | a tool or tenant failure, a refusal, a retry | the error text, what was retried |
+| `check.accepted` | right after the escalation answer that accepts a check unrun or failed, or one issue a check found | `issue` (its id), `page` (its id) or `job`, `check` (the check the gate's line names: `page-review`; a queue kind such as `a11y` or `visual-check`, which for an issue a check found is the check that found it, never `retest`; or `retest` or `replay` for an issue split or reproduced; `sweep` for an issue left unswept or a match left open), `reason`; the finish gate lists it under `Not checked:` |
+| `finish.check` | `loops run finish` writes it | `outcome` (`passed` or `refused`), `problems`, `notChecked` |
+| `board.count` | `loops board` writes it, when a job moved column since the last one | `done`, `in retest`, `parked`, `left`: how many jobs are in each column; the next count lists only the stages logged after this event |
 
 Keep a long text whole (a brief, a reply): the report and the developers read
 it as it was.

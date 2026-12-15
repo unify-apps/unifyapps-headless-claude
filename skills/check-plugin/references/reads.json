@@ -12,5 +12,7 @@
   "changeset": {"tool": "list_changesets", "args": {"limit": 1}},
   "code-builder": {"tool": "list_code_skills", "args": {}},
   "context-graph": {"tool": "list_context_graphs", "args": {"host": "{host}", "limit": 1}},
+  "data-pipeline": {"tool": "list_data_pipelines", "args": {"limit": 1}},
+  "solution-builder": {"tool": "find_solution", "args": {"host": "{host}", "name": "a", "limit": 1}},
   "playwright": {"tool": "browser_tabs", "args": {"action": "list"}}
 }

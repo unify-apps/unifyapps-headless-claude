@@ -18,7 +18,7 @@
 //          approval) and each object (owner object:<id>: changed only on the object approval) get a
 //          job of their own, as do the owners platform and person; owner
 //          none and issues already settled (fixed, verified, accepted, escalated,
-//          platform-limit-confirmed) stay out unless --all. An issue with no proof (not reproduced
+//          platform-limit-confirmed, parked) stay out unless --all. An issue with no proof (not reproduced
 //          on a device, no config read-back: a triage, reproduce or test-author issue whose device
 //          cell is not config, device or run, and with no recorded steps) gets no draft job: it
 //          goes to the person job with the one question that would unblock it, unless --allow-unproven.
@@ -34,13 +34,14 @@ export const TITLES = { id: 'id', page: 'page (name · id)', region: 'region / e
   expected: 'expected', actual: 'actual', evidence: 'evidence', fix: 'fix hint', cause: 'cause', owner: 'owner', device: 'device', status: 'status', attempt: 'attempt', steps: 'steps' };
 export const SEVERITIES = ['critical', 'major', 'minor'];
 export const KINDS = ['layout', 'spacing', 'typography', 'colour', 'component', 'state', 'navigation', 'touch-feedback', 'interaction', 'crash', 'data', 'identity', 'performance', 'logic', 'bundle', 'platform-limit'];
-export const STATUSES = ['open', 'fixed', 'verified', 'still open', 'regressed', 'new', 'platform-limit-confirmed', 'not retested', 'accepted', 'escalated', 'stale-build'];
-// stale-build waits for a retest on the current build, so no job takes it (ticket-sources.md).
-export const SETTLED = ['fixed', 'verified', 'accepted', 'escalated', 'platform-limit-confirmed', 'stale-build'];
+export const STATUSES = ['open', 'fixed', 'verified', 'still open', 'regressed', 'new', 'platform-limit-confirmed', 'not retested', 'accepted', 'escalated', 'stale-build', 'parked'];
+// stale-build waits for a retest on the current build, so no job takes it (ticket-sources.md). parked is a
+// sweep's match the run leaves with a reason (stages/sweep.md), so no job takes it either.
+export const SETTLED = ['fixed', 'verified', 'accepted', 'escalated', 'platform-limit-confirmed', 'stale-build', 'parked'];
 // The layer an issue lives in (formats.md § Cause): config is a block's or page's look and content,
 // event a block's event chain, state a variable, page input, storage or binding.
 export const CAUSES = ['config', 'event', 'data source', 'state', 'automation', 'object', 'agent', 'access', 'platform', 'environment'];
-export const CHECKS = ['ui', 'touch-feedback', 'interaction', 'perf', 'security', 'data', 'logic', 'triage', 'reproduce', 'test-author', 'a11y', 'responsive'];
+export const CHECKS = ['ui', 'touch-feedback', 'interaction', 'perf', 'security', 'data', 'logic', 'triage', 'reproduce', 'test-author', 'a11y', 'responsive', 'sweep'];
 const OWNER = /^(?:page|platform|person|none|(?:module|card|automation|agent|object):\S+)$/u;
 // run: proven by automation test runs alone, for an issue with no screen (the reproduce stage § No screen).
 const DEVICE = /^(?:config|device|run|queued:[a-z-]+)$/u;

@@ -70,14 +70,23 @@ Run it yourself, in the same task that wrote the page, after the read-backs.
    `entity context page … --save` read that refreshes the page's cache, run
    `node "${CLAUDE_PLUGIN_ROOT}/skills/app-best-practices/scripts/rule-check.mjs" --app-id <interfaceId> --pages <pageId> --session <id> --out .sessions/<id>/gate/<pageId>-<step>.json`
    twice: `before`, before your first write, and `after`, after your
-   read-back, adding `--baseline` with the `before` file and `--touched` with
-   every block, data source, variable and function id you created or changed.
-   A page you create has no `before`: run `after` with the `--baseline` path
-   anyway, and everything on the page counts as yours.
+   read-back. The `after` run is the one that adds `--baseline` with the
+   `before` file and `--touched` with every block, data source, variable and
+   function id you created or changed.
+   A page you create has no `before`: run `after` with `--baseline` on that
+   same path anyway — a baseline file that was never written reads as empty,
+   and `gate.baseline` says `none` so an empty one is never mistaken for a
+   clean page — and no `--touched`, which counts everything on the page as
+   yours. That run gates the one page `--pages` names, and is refused over
+   more than one. `--touched` replaces the whole-page count, so when you
+   created an app-wide data source, pass its id together with every block,
+   data source, variable and function id on the page: an app-wide source
+   belongs to the app rather than to the page.
    Exit 0 passes. Exit 1: `gate.blocking` lists each P0 or P1 new on something
    you wrote; fix each one and run `after` again. Problems the page already had
-   are not yours and do not count. Exit 2: the page could not be checked; read
-   it again once.
+   are not yours and do not count. Exit 2: the page could not be checked; the
+   run names each page and the read that fixes it, so do that and run it again
+   once.
    [must-fix.md](../app-best-practices/references/must-fix.md) lists every P0
    and P1 a page you build meets.
 

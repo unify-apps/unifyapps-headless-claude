@@ -1,8 +1,8 @@
 /** Groups a running plan's ready tasks into one batch per builder agent, app work into one batch per page, and code app work into one batch per app. Pure: it reads only the tasks. */
-import { AGENTS_BY_KIND, agentFor, isRelease, norm, waitsForYes } from "./contracts.mjs";
+import { AGENTS_BY_KIND, agentFor, isRelease, norm, samePage, waitsForYes } from "./contracts.mjs";
 
 // A page reviewer judges one page per batch.
-export const BATCH_LIMITS = Object.freeze({ "fde-agent": 10, "automation-agent": 10, "agent-builder": 10, "app-agent": 10, "code-app-agent": 10, "graph-agent": 10, "page-reviewer": 1 });
+export const BATCH_LIMITS = Object.freeze({ "fde-agent": 10, "automation-agent": 10, "agent-builder": 10, "app-agent": 10, "code-app-agent": 10, "graph-agent": 10, "data-agent": 10, "page-reviewer": 1 });
 // The most builder agents that run at once in one Claude session, of every kind
 // and in every plan it runs. Each agent spends its own tokens: ten of each kind
 // at once ran a session into its usage limit (HTTP 429) and stopped them all.
@@ -105,11 +105,18 @@ function groupsOf(candidates, keyOf) {
   return [...groups.values()];
 }
 
-// An app agent keeps its page. A retry goes back to the agent it last ran on,
-// and a bind goes back to the agent that built its page's layout, so the bind
-// starts with the sheets, ids and page it already read. Either way that agent
-// must be idle and no task was handed back twice. Anything else, an app task
-// and a publish too, starts a new agent, so each page gets a clean context.
+// The agent that last worked on a task `worked` keeps, by start time. One
+// builder keeps one page or one code app, so the next task there goes back to
+// it with the page or checkout it already read.
+const lastAgentOf = (tasks, worked) => tasks.filter(worked)
+  .sort((a, b) => String(a.startedAt ?? "").localeCompare(String(b.startedAt ?? ""))).at(-1)?.agentName;
+
+// An app agent keeps its page. A retry goes back to the agent it last ran on.
+// A new task on a page that a done task of this plan built (its bind, or a
+// layout or bind a fix round added) goes back to the agent that last built
+// that page, so it starts with the page, ids and sheets it already read.
+// Either way that agent must be idle and no task was handed back twice. A page
+// nobody built yet, an app task and a publish start a new agent.
 function appAgentFor(batch, { planId, claimed, next, tasks }) {
   const reusable = (name) => isAgentName(planId, "app-agent", name) && !claimed.has(name) &&
     batch.every((task) => (task.handBacks ?? 0) < 2);
@@ -117,11 +124,11 @@ function appAgentFor(batch, { planId, claimed, next, tasks }) {
   const [only] = last;
   if (last.size === 1 && reusable(only)) return only;
   if (batch.some((task) => task.agentName || task.kind === "publish" || task.kind === "app")) return next;
-  const pages = new Set(batch.map(pageOf));
-  const layoutAgents = new Set(tasks.filter((task) => task.kind === "page-layout" && task.status === "done" && pages.has(pageOf(task)))
-    .map((task) => task.agentName));
-  const [builder] = layoutAgents;
-  return layoutAgents.size === 1 && reusable(builder) ? builder : next;
+  // samePage matches by the page id once a task reported it, so a fix task that
+  // names the page by its id finds the agent that built it.
+  const builder = lastAgentOf(tasks, (task) => task.status === "done" && isAgentName(planId, "app-agent", task.agentName) &&
+    samePage(task, batch[0]));
+  return builder && reusable(builder) ? builder : next;
 }
 
 // One app builder keeps one app. A later task of that app, a retry or its
@@ -131,8 +138,7 @@ function appAgentFor(batch, { planId, claimed, next, tasks }) {
 function codeAgentFor(batch, { planId, claimed, next, tasks }) {
   if (batch.some((task) => (task.handBacks ?? 0) >= 2)) return next;
   const app = codeAppOf(batch[0]);
-  const last = tasks.filter((task) => isAgentName(planId, "code-app-agent", task.agentName) && codeAppOf(task) === app)
-    .sort((a, b) => String(a.startedAt ?? "").localeCompare(String(b.startedAt ?? ""))).at(-1)?.agentName;
+  const last = lastAgentOf(tasks, (task) => isAgentName(planId, "code-app-agent", task.agentName) && codeAppOf(task) === app);
   return last && !claimed.has(last) ? last : next;
 }
 
@@ -145,10 +151,12 @@ export const waitsUntil = (task, now = Date.now()) => (task.checkAfter && Date.p
 // finished agent's name, whose bridge state would not match the new agent.
 // othersBusy: the agents this session runs for its other plans, which count
 // toward AGENTS_AT_ONCE too. full: a ready batch waits for a free agent.
-export function pickBatches(tasks, { planId, askBeforeDeploy = false, spawned = [], noResume = false, spread = false, othersBusy = [], now = Date.now() } = {}) {
+// only: the ids a call may send (plan ready --only); the plan's other ready
+// tasks stay pending and take no agent from them.
+export function pickBatches(tasks, { planId, askBeforeDeploy = false, spawned = [], noResume = false, spread = false, othersBusy = [], only = null, now = Date.now() } = {}) {
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const done = (id) => byId.get(id)?.status === "done";
-  const pending = tasks.filter((task) => task.status === "pending" && !waitsUntil(task, now)).sort(taskOrder);
+  const pending = tasks.filter((task) => task.status === "pending" && !waitsUntil(task, now) && (!only || only.has(task.id))).sort(taskOrder);
   const splitsAt = contractPoints(pending, byId);
   const ready = pending.filter((task) => task.dependsOn.every(done));
   const manual = ready.filter((task) => AGENTS_BY_KIND[task.kind] === "user");

@@ -19,9 +19,9 @@ its data or its config.
   `A<n>.<m>`, journeys, screens, data and rules. Read it before any case.
 - The UnifyApps Headless cache of the app: pages, paths, menu, blocks, data
   sources, events (`cache app <appId>`).
-- The route map (`loop-route-map`): how each page is reached from the app's
+- The [route map](../../../loop-kit/app/route-map/route-map.md): how each page is reached from the app's
   first page.
-- The test data (`loop-test-data`): records that make each page show real
+- The [test data](../../../loop-kit/app/test-data/test-data.md): records that make each page show real
   rows.
 - The app's Test Studio cases, by name: a scenario already automated is
   reused, not written again.
@@ -68,7 +68,9 @@ The steps describe the app at its design width, in a desktop browser. A case
 about the layout at 375 CSS px (the navigation collapses, a table scrolls)
 says so in its title, and only when the PRD or the person asks for it.
 
-Before review, combine cases with the same setup, action and outcome. Keep
+Before review, combine only cases whose setup, action and outcome are all the
+same. An acceptance line with an outcome of its own stays its own case, so a
+check the app fails never takes a passing one down with it. Keep
 ids and review history: propose a redundant existing case for rejection with a
 reason rather than deleting it. Show the counts by page and flow, and why
 each extra negative or edge case exists.
@@ -119,7 +121,7 @@ with the bug present; the check rejects them.
 - `source`: the PRD ids the case proves (`R3, A3.1`), or `flow: <name>`,
   `ticket: <key>` or `live: <what was read>` when it did not come from the
   PRD; `walk: <the ids the walk checked>` on a case the walk
-  (`/ua:app-test-discover-loop`) brought in, whose expected result is what
+  (`ua:app-test-discover-loop`) brought in, whose expected result is what
   the walk saw and whose `cleanup` lines undo what it made.
 - `status`: `new`, `changed` or `unchanged` against the last review.
 - `decision`: `pending`, `approved`, `changes` (changes requested) or

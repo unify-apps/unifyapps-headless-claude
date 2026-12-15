@@ -12,7 +12,7 @@
 //
 // A WEB app's loops drive browsers, not simulators: their check is its own, kept in its own
 // file (health-web.json), so a WEB check never reuses or overwrites a MOBILE row:
-//   web    node, a browser, the agent limit                       24 h
+//   web    node, a browser, the agent limit                                                  24 h
 //   live   browsers this laptop runs at once (free memory)                                   never cached
 // The platform: --platform web|mobile, else app.type of <solution>/.nebula/loops/profile.json,
 // else MOBILE (platformFor()).
@@ -127,6 +127,11 @@ export function summarize(rows, { groups = {}, config = {} } = {}) {
   const problems = [];
   const add = (tool, short, setup = true) => problems.push({ tool, short, setup, detail: tools[tool]?.detail ?? '', fixCommand: tools[tool]?.fixCommand ?? null });
   const cap = tools.capacity?.data ?? null;
+  // Off a Mac no MOBILE setup step can help, so the line says so instead of listing what is missing.
+  if (tools.xcode?.data?.needsMac) {
+    const needsMac = { tool: 'xcode', short: 'MOBILE loops need a Mac (they run iOS simulators)', setup: false, detail: tools.xcode.detail, fixCommand: null };
+    return { ok: false, rows, problems: [needsMac], capacity: null, groups: cacheInfo(groups), line: `Loops: ${needsMac.short}` };
+  }
   if (tools.node && !tools.node.ok) add('node', tools.node.present ? 'Node 22+ needed' : 'node missing');
   if (tools.xcode && !tools.xcode.ok) add('xcode', 'Xcode missing');
   if (tools['ios-runtime'] && !tools['ios-runtime'].ok) add('ios-runtime', `iOS ${tools['ios-runtime'].data?.wanted ?? wantedRuntime(config)} runtime missing`);

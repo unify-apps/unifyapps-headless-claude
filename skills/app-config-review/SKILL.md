@@ -9,7 +9,7 @@ allowed-tools: Bash(node:*), Agent, Read, Write, ToolSearch, Artifact, AskUserQu
 `/ua:app-config-review [perf] [<app>] [page <name>… | changed]` reviews one
 app of this solution against the [app-best-practices](../app-best-practices/SKILL.md)
 rulebook. This is the config review: it reads the stored app. The live
-review in a browser, page by page as a user, is `/ua:app-design-critic-loop`;
+review in a browser, page by page as a user, is `app-design-critic-loop`;
 `/ua:review-loop` runs both on a web app and files the tickets. When the
 person asks for a review of the live app, its design or UX, say so in one
 line and load `/ua:review-loop` instead.

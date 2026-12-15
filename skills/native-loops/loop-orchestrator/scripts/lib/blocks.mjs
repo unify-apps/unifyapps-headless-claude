@@ -61,5 +61,8 @@ export function ua(args, { cwd, session, timeout = 120_000 } = {}) {
   }
   const result = spawnSync(command, argv, { cwd, encoding: 'utf8', timeout, maxBuffer: 256 << 20, stdio: ['ignore', 'pipe', 'pipe'] });
   const json = parseJsonOut(result.stdout);
-  return { status: result.status ?? 1, json, message: String(result.stderr ?? '').trim().split('\n').filter(Boolean).at(-1) ?? '', stdout: result.stdout ?? '' };
+  // The one-line status rides in the payload now; stderr carries only warnings.
+  const message = json?.error?.message ?? json?.message
+    ?? (String(result.stderr ?? '').trim().split('\n').filter(Boolean).at(-1) ?? '');
+  return { status: result.status ?? 1, json, message, stdout: result.stdout ?? '' };
 }

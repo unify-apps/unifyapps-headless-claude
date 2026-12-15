@@ -88,6 +88,7 @@ import {
 import { tenantFetch, tenantUrl } from "./platform/tenant-fetch.mjs";
 import { verifyCookie } from "./platform/user-context.mjs";
 import { chromeCandidates } from "./lib/chrome-candidates.mjs";
+import { hostWords } from "./folder/host-words.mjs";
 
 const args = process.argv.slice(2);
 const rawTarget = args.find((a) => !a.startsWith("--")) ?? "";
@@ -139,7 +140,7 @@ const manualInstructions = () => [
   "2. Open Application → Cookies.",
   `3. Select ${host}.`,
   "4. Find _at and copy only its Value.",
-  "5. Paste that value into Claude.",
+  `5. Paste that value into ${hostWords().pasteInto}.`,
   "The value is private. UnifyApps Headless will not repeat it.",
 ].join("\n");
 
@@ -214,7 +215,9 @@ if (extraCookies) {
     console.error("No extra cookies were provided. Paste name=value pairs separated by \";\".");
     process.exit(1);
   }
-  const cookie = parsed.at ?? readCookie(host);
+  let cookie;
+  try { cookie = parsed.at ?? readCookie(host); }
+  catch (error) { if (error?.code !== "SIGN_IN_READ_FAILED") throw error; console.error(`${error.message} Nothing was saved.`); process.exit(1); }
   if (!cookie) {
     console.error(`There is no sign-in for ${host} to check these cookies with. Paste the _at cookie with them: _at=<value>; name=value; ... Nothing was saved.`);
     process.exit(1);
@@ -623,7 +626,20 @@ async function closeSignInChrome(activeSession, activeCdp) {
 // call 401'd.
 if (checkOnly || ensureOnly) {
   if (process.env.UA_FAKE === "1" && process.env.UA_FAKE_AUTH !== "dead") done({ reused: "fake" });
-  const cookie = readCookie(host);
+  let cookie;
+  try { cookie = readCookie(host); }
+  catch (error) {
+    if (error?.code !== "SIGN_IN_READ_FAILED") throw error;
+    // A store that only did not answer in time still holds the sign-in, so no
+    // new login starts. A store that refused the read goes on to the sign-in,
+    // which then keeps the cookie in a private file.
+    if (error.details?.timedOut !== false) {
+      console.error(`${error.message} A new login was not started.`);
+      console.log(JSON.stringify({ ok: false, host, signInUnreadable: true }));
+      process.exit(1);
+    }
+    log(`${error.message.split(". ")[0]}.`);
+  }
   if (cookie) {
     const verification = await verifyCookie(host, cookie);
     if (verification.state === "valid") {

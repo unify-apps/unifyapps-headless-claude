@@ -10,7 +10,7 @@ Skip a step the change does not need.
 2. Objects. An object that a lookup points at comes before the object that points at it.
 3. Seed records.
 4. Automations. A new one that a page, a code app or an AI agent calls starts as a shell, then its logic, then its deploy. A called automation is deployed before its caller runs.
-5. The app. A new app is a code app unless the person asked for a no-code one or a mobile app ([defaults.md § Apps](defaults.md#apps)). Its first `code-app` task creates it, and its `code-app` tasks take the place of steps 6 to 8. A new no-code app gets its `app` task, which also stores its look.
+5. The app. A new app is a code app unless the person asked for a no-code one, or for a mobile app without asking for code ([defaults.md § Apps](defaults.md#apps)). Its first `code-app` task creates it, and its `code-app` tasks take the place of steps 6 to 8. A new no-code app gets its `app` task, which also stores its look.
 6. Page layouts.
 7. Page binds, right after each layout, by the same builder: in the same run when the objects and automations it uses exist.
 8. Page reviews, of the bound page.

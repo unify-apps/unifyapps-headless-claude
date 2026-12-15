@@ -72,7 +72,8 @@
         "audit-logic",
         "reproduce",
         "fix",
-        "test-and-fix"
+        "test-and-fix",
+        "sweep"
       ],
       "blocks": {
         "common": [
@@ -100,6 +101,7 @@
       "approvals": [
         "settings",
         "plan",
+        "sweep",
         "agent-publish",
         "object",
         "manual",
@@ -121,13 +123,13 @@
       "platforms": [
         "MOBILE"
       ],
-      "lifecycle": "A new app, page or feature from a design, or a feature from the person's words with every object, automation, page and AI agent it needs, proven by acceptance and realtime checks, with a sheet of every page built at the end",
+      "lifecycle": "A new page, a feature on existing pages or a set of pages of a MOBILE app, as drafts, as one piece of /ua:build-loop: its own plan saved as soon as its tasks are written, each task held until the pieces it reads are built (the front door asks a yes first only when the person asks to see the plans, and keeps the PRD). Each page's builder checks its own page; when the person asks for checks, on a pool simulator in the Preview app: from a design, one visual check per page and state until each page matches or is accepted, with touch feedback and loading checks per page; from a description, its acceptance and realtime checks. Its steps are in its graph.json and nodes/. Never publishes the app",
       "waysIn": {
-        "design": "an approved design (Figma frames, a prototype, screenshots): design intake, then the build stage, proven by visual checks",
-        "description": "the person's words, no design: the feature stage plans every entity the feature needs (a recipe from loop-feature-recipes when one fits), builds it through one UnifyApps Headless plan, and proves each acceptance line with an acceptance or realtime check"
+        "design": "Figma frames, a prototype folder or screenshots: design intake, then one builder per page",
+        "description": "a feature in words: its pages, with every object, automation and AI agent it needs as a piece of its own"
       },
       "mode": "look",
-      "limit": "draft; a deploy of an automation the plan named once its test runs pass; an AI agent publish only as the plan preview named it and the person said yes; never an app publish (the Preview app runs the drafts)",
+      "limit": "draft, through the piece's own plan; the objects, automations and AI agents a feature needs are pieces of their own, with their own deploys and publishes; never an app publish (the Preview app runs the drafts)",
       "stages": [
         "design-intake",
         "feature",
@@ -171,11 +173,8 @@
         "settings",
         "plan",
         "visual-check",
-        "advisory",
         "manual",
-        "escalation",
-        "agent-publish",
-        "prd-update"
+        "escalation"
       ],
       "uses": [
         "native-setup",
@@ -189,13 +188,13 @@
       "platforms": [
         "WEB"
       ],
-      "lifecycle": "A new page, a feature on existing pages or a set of pages of a WEB app, as drafts: from a design (Figma frames at their own width, a prototype, screenshots) through design intake, a UnifyApps Headless plan of parallel app-agent builders, then one visual check per page and state, measured at every width with a spec, and interaction, a11y and responsive checks per page at both widths in a browser until each page matches or is accepted; or from a description, through the feature stage with its interaction, a11y and responsive checks and its acceptance and realtime checks in browsers. Never publishes the app; deploys an automation once its test runs pass",
+      "lifecycle": "A new page, a feature on existing pages or a set of pages of a WEB app, as drafts, as one piece of /ua:build-loop: its own plan saved as soon as its tasks are written, each task held until the pieces it reads are built (the front door asks a yes first only when the person asks to see the plans, and keeps the PRD). Each page's builder checks its own page; when the person asks for checks, from a design (Figma frames at their own width, a prototype, screenshots) one visual check per page and state, measured at every width with a spec, and interaction, a11y and responsive checks per page at both widths in a browser until each page matches or is accepted; from a description, its acceptance and realtime checks in browsers. Its steps are in its graph.json and nodes/. Never publishes the app",
       "waysIn": {
         "design": "Figma frames, a prototype folder or screenshots: design intake, then one builder per page",
-        "description": "a feature in words: every object, automation, page and AI agent it needs, in one plan"
+        "description": "a feature in words: its pages, with every object, automation and AI agent it needs as a piece of its own"
       },
       "mode": "look",
-      "limit": "draft; a deploy of an automation the plan named once its test runs pass (no approval on a tenant that said it is UAT at sign-in; a yes elsewhere); an AI agent publish only as the plan preview named it and the person said yes; never an app publish (the builder preview runs the drafts)",
+      "limit": "draft, through the piece's own plan; the objects, automations and AI agents a feature needs are pieces of their own, with their own deploys and publishes; never an app publish (the builder preview runs the drafts)",
       "stages": [
         "design-intake",
         "build",
@@ -237,11 +236,8 @@
         "settings",
         "plan",
         "visual-check",
-        "advisory",
         "manual",
-        "escalation",
-        "agent-publish",
-        "prd-update"
+        "escalation"
       ],
       "uses": []
     },
@@ -271,7 +267,8 @@
         "triage",
         "reproduce",
         "fix",
-        "test-and-fix"
+        "test-and-fix",
+        "sweep"
       ],
       "blocks": {
         "common": [
@@ -299,6 +296,7 @@
       "approvals": [
         "settings",
         "plan",
+        "sweep",
         "agent-publish",
         "object",
         "manual",
@@ -870,7 +868,9 @@
         "native-add-feature"
       ],
       "blocks": {
-        "common": [],
+        "common": [
+          "loop-test-data"
+        ],
         "MOBILE": [
           "native-lint",
           "native-visual-check",
@@ -961,6 +961,22 @@
       "skills": [],
       "agents": [],
       "queues": []
+    },
+    {
+      "name": "sweep",
+      "reference": "references/stages/sweep.md",
+      "replaces": [],
+      "blocks": {
+        "common": [],
+        "MOBILE": [],
+        "WEB": []
+      },
+      "skills": [],
+      "agents": [],
+      "queues": [
+        "retest",
+        "replay"
+      ]
     },
     {
       "name": "triage",

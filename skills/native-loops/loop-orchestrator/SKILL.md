@@ -9,7 +9,7 @@ Load `ua:ua-safety` before your first tenant read and follow its router part.
 # Loop orchestrator
 
 The core every UnifyApps Headless loop, and every skill the loops use, runs through. A
-loop (`/ua:native-fix-loop`, `/ua:app-fix-loop`) or one of
+loop (`ua:native-fix-loop`, `ua:app-fix-loop`) or one of
 those skills loads this skill first and follows it for its own run; its own
 SKILL.md holds the inputs, the steps and the stop fact. This session is the
 orchestrator: it reads the platform, runs the impact analysis,
@@ -25,15 +25,15 @@ completion rules, each for one platform (§ Platform):
 
 | Command | Goal id | For | Stops when |
 | --- | --- | --- | --- |
-| `/ua:native-scope-loop` | `scope` | Stage one of an app: a PRD written in rounds and versioned on the solution, a plan of the whole app, and its tickets the build loop builds one at a time | the PRD version is approved, every must and should requirement is in a ticket written out and named in the index, and the tickets are recorded on the version |
-| `/ua:native-fix-loop` | `fix` | Fix pages against their design, the issues an audit or a triage left, or one issue the person reports in chat, reproduced first | every issue is verified on a device, accepted, or escalated |
-| `/ua:native-build-loop` | `build` | A new app page or feature from a design, or a feature from the person's words with every object, automation, page and AI agent it needs | every built page matched its design on a device, and every acceptance line passed its check, or was accepted; the plan is finished |
-| `/ua:app-build-loop` | `build` | A new page or feature of a WEB app from a design, or a feature from the person's words, built as drafts and checked in a browser | every built page matched its design in a browser, and every acceptance line passed its check, or was accepted; the plan is finished |
-| `/ua:app-fix-loop` | `fix` | Fix pages of a WEB app against their design, the issues its audit checks found, or one issue the person reports in chat, reproduced first in a browser | every issue is verified in a browser, accepted, or escalated |
-| `/ua:app-scope-loop` | `scope` | Stage one of a WEB app: a PRD written in rounds and versioned on the solution, a plan of the whole app, and its tickets `/ua:app-build-loop` builds one at a time | the PRD version is approved, every must and should requirement is in a ticket written out and named in the index, and the tickets are recorded on the version |
-| `/ua:app-discover-test-loop` | `test-author` | Design and review the manual cases of a WEB app from its PRD, in one HTML review page | every case is approved or rejected and the approved list is written |
-| `/ua:app-build-test-loop` | `test-author` | Author the approved cases into Test Studio through the create loop | every approved case has a Test Studio case or a parked reason |
-| `/ua:app-run-test-loop` | `test-author` | Hand a Test Studio suite or plan to the triage loop, then report the run with its verdicts and trend | every case has a result or is stuck, every red has a triage verdict, the report exists |
+| `native-scope-loop` | `scope` | Stage one of an app: a PRD written in rounds and versioned on the solution, a plan of the whole app, and tickets the build loop builds one at a time | the PRD version is approved, every must and should requirement is in a ticket written out and named in the index, and the tickets are recorded on the version |
+| `native-fix-loop` | `fix` | Fix pages against their design, the issues an audit or a triage left, or one issue the person reports in chat, reproduced first | every issue is verified on a device, accepted, or escalated |
+| `native-build-loop` | `build` | A new app page or feature from a design, or a feature from the person's words with every object, automation, page and AI agent it needs | every built page matched its design on a device, and every acceptance line passed its check, or was accepted; the plan is finished |
+| `app-build-loop` | `build` | A piece of `/ua:build-loop`: a new page or feature of a WEB app from a design or the person's words, built as drafts through the piece's own plan; checked in a browser only when the person asks | every chosen step of the piece has its proof and its plan is finished; with checks asked for, every built page matched its design in a browser and every acceptance line passed or was accepted |
+| `app-fix-loop` | `fix` | Fix pages of a WEB app against their design, the issues its audit checks found, or one issue the person reports in chat, reproduced first in a browser | every issue is verified in a browser, accepted, or escalated |
+| `app-scope-loop` | `scope` | Stage one of a WEB app: a PRD written in rounds and versioned on the solution, a plan of the whole app, and tickets `/ua:build-loop` builds one at a time | the PRD version is approved, every must and should requirement is in a ticket written out and named in the index, and the tickets are recorded on the version |
+| `app-discover-test-loop` | `test-author` | Design and review the manual cases of a WEB app from its PRD, in one HTML review page | every case is approved or rejected and the approved list is written |
+| `app-build-test-loop` | `test-author` | Author the approved cases into Test Studio through the create loop | every approved case has a Test Studio case or a parked reason |
+| `app-run-test-loop` | `test-author` | Hand a Test Studio suite or plan to the triage loop, then report the run with its verdicts and trend | every case has a result or is stuck, every red has a triage verdict, the report exists |
 
 Four skills run once, on MOBILE apps. The native loops call them inside (the
 fix loop's quick audit is native-audit's checks), and the person can type each
@@ -47,7 +47,7 @@ on its own:
 | `native-report` | `report` | Run analytics, only when the person asks | `report.html` exists and the person has its link |
 
 `audit` and `triage` end with the fix approval ("<n> issues open.
-Fix them now?"), which starts `/ua:native-fix-loop`; there an issue an
+Fix them now?"); a yes loads `ua:native-fix-loop` with the Skill tool; there an issue an
 automation owns becomes an automation job, deployed as soon as its test run
 passes (asking nothing when the tenant said it is UAT at sign-in; on any other or unknown environment the deploy waits for a yes), one an
 AI agent owns an AI agent job, published only on the person's yes, and one in
@@ -109,7 +109,7 @@ instead of the generic preparation and issue-retry sequence below. On MOBILE it
 records case review in the shared suite and execution in its attempt ledger; on
 WEB the cases live in the app's tests folder and Test Studio runs them. Creation
 needs no device health check, signed-in simulator or device queue; execution uses
-one reserved device (MOBILE) or Test Studio's browsers (WEB). This exception applies only to the testing commands and also replaces the generic device queue, stage-agent dispatch and issue-retry instructions later in this skill.
+one reserved device (MOBILE) or Test Studio's browsers (WEB). This exception applies only to the testing commands and also replaces the generic device queue, stage-agent dispatch and issue-retry instructions later in this skill. Context and its start check still run.
 
 The scope loop plans and reaches no device. It runs the [prd](references/stages/prd.md),
 [app-plan](references/stages/app-plan.md) and [tickets](references/stages/tickets.md)
@@ -125,19 +125,16 @@ ownership, priority, retries and completion. Carry it into each agent brief.
 1. **Context.** `ua solution context` once, then `loops platform <appId>`
    (§ Platform). The app comes from the person's words, the last run's board
    or `profile.json`. When `prds` lists the app, its PRD goes into
-   `R/prd.md`; each loop uses it as [PRD use](references/prd-use.md) says.
-2. **Health.** `loops health --platform <mobile|web> --json`. A missing
-   required item stops every run that reaches a device until it is fixed.
-   MOBILE: offer the setup in one question, and on a yes load
-   `ua:native-setup` and run it (the person never types it; it is hidden),
-   then go on with the run. WEB: `loops setup --platform web` lists the one
-   install and exits 3; ask once, and on a yes run
-   `loops setup --platform web --yes --only browser`, then go on. Keep its
+   `R/prd.md` once step 5 makes `R`; each loop uses it as [PRD use](references/prd-use.md) says.
+   Then the [start check](../loop-preflight/references/start-check.md), no `--run` (step 5 makes `R`), in every loop:
+   act on its line as that file says (`START stop` ends the run with its one step), before the first builder, browser or device step.
+2. **Health.** `loops health --platform <mobile|web> --json`. A missing required item stops every run that reaches a device until it is fixed.
+   A row with `needsMac` cannot be fixed by setup: say its line once and stop the MOBILE run; never offer `ua:native-setup` for it.
+   MOBILE: offer the setup in one question, and on a yes load `ua:native-setup` and run it (the person never types it; it is hidden), then go on with the run.
+   WEB: `loops setup --platform web` lists the one install and exits 3; ask once, and on a yes run `loops setup --platform web --yes --only browser`, then go on. Keep its
    `capacity` (agents, and the pool on MOBILE or the browsers on WEB) for the
    run, with the attempt and time limits of `LOOPS_HOME/config.json`
-   ([limits](references/limits.md)). Tenant health (`loop-preflight`
-   health) runs before the first builder attempt: a 5xx or a dead bridge
-   backs off; it never spends a builder try.
+   ([limits](references/limits.md)).
 3. **Signed in.** Checked before the first device step of a run that reaches
    a device. MOBILE: `loops signed-in --json` says which pool simulator is the
    signed-in one (profile `preferredDevice.udid`) and which are not. None is
@@ -184,7 +181,7 @@ runner keeps its state on disk at every step, and a later session reads it:
 
 - **State file.** Each job writes `R/jobs/<job>/state.json` at every step
   (before a write, after a read-back, after a queue add):
-  `loops run job-state --run <R> --job <job> --step "<what it just did>" [--undo R/data/undo-log.jsonl] [--attempt <n>] [--request-id <id>]`.
+  `loops run job-state --run <R> --job <job> --step "<what it just did>" [--state <board state> [--pages <a,b>] [--issues-open <n>]] [--undo R/data/undo-log.jsonl] [--attempt <n>] [--request-id <id>]`.
   The file holds the job id, its agent, the last step, the undo log path and
   the time ([formats](references/formats.md) § Job state).
 - **Resume.** A new session runs `loops run resume`: runs whose board is not
@@ -286,14 +283,14 @@ scope ──► audit stage ───────► issues ─► fix / build s
 | build | [references/stages/build.md](references/stages/build.md) | `ua:app-agent` through the plan | plan task |
 | feature (build from a description) | [references/stages/feature.md](references/stages/feature.md) | `ua:fde-agent`, `ua:automation-agent`, `ua:app-agent`, `ua:agent-builder`, `ua:page-reviewer` through the plan | plan task |
 | test-and-fix | [references/stages/test-and-fix.md](references/stages/test-and-fix.md) | general-purpose test runners | device |
+| sweep (a fix run: the same bug elsewhere) | [references/stages/sweep.md](references/stages/sweep.md) | none: the orchestrator searches the cache; each match goes to a fix job | passed job |
 | triage | [references/stages/triage.md](references/stages/triage.md) | general-purpose test runners (copy look) | list, device |
 | test-author (WEB) | [references/stages/test-author.md](references/stages/test-author.md) | the Test Studio create and triage loops, no device | none |
 | retake (on request) | [references/stages/retake.md](references/stages/retake.md) | general-purpose capture agents | device |
 
-The stages hand off through files, never chat prose: the issue log, the
-retest file, the fix report, the test runner reply, the platform queue, the
-triage table and the board are in
-[formats](references/formats.md).
+The stages hand off through files, never chat prose: the issue log, the retest file,
+the fix report, the sweep file, the test runner reply, the platform queue, the triage
+table and the board are in [formats](references/formats.md).
 
 ## Jobs and limits
 
@@ -334,8 +331,8 @@ triage table and the board are in
 - On MOBILE a device is one pool simulator (two for a `realtime` check). On
   both platforms the orchestrator waits in the background only:
   `device-pool queue await <id> --wait 3600` with
-  `run_in_background: true`. Meanwhile it does every stage that needs no
-  device, then ends its turn with the board's one-line summary.
+  `run_in_background: true`. Meanwhile it does every stage that needs no device,
+  then ends its turn with `loops board`'s live count, after doing what its `Next:` line says.
 - A result is a footer: pass → the issues are done; fail → the issues go back to
   their job for another attempt; renderer issues → the platform queue.
 - The reproduce stage holds one device for an interactive run
@@ -390,12 +387,11 @@ when asked.
 
 ## The board and the turn
 
-- The orchestrator rewrites `board.json` after every event and runs
-  `loops board`, which renders `board.md` from it
-  ([formats](references/formats.md) § Board). A resumed run reads
-  `board.json` first.
-- A turn that waits on agents or test runners ends with the board's one-line
-  summary: jobs by state, issues open, requests queued, what the run waits on.
+- A job gets onto the board only through `loops run job-state --state`, never a hand edit; after every
+  event the orchestrator runs `loops board`, which renders `board.md` and prints the live count
+  ([formats](references/formats.md) § The live count). A resumed run reads `board.json` first.
+- After each job, and at the end of a turn that waits on agents or test runners, say
+  the live count and do what its `Next:` line says ([execution](references/execution.md) § After each job).
 - Agent notifications wake the session; never poll an agent or the queue in
   the foreground.
 
@@ -411,10 +407,10 @@ when asked.
    every delete each need the person's yes in chat, every time. A production
    tenant is the server's call: the loops send what they are asked.
 4. **One output block per step.** Each stage ends with one block in chat:
-   `Stage: <name>` (`<job>` when it has one), then `done`, `stopped` or
-   `skipped`, then what it found in one to five lines with numbers, then what
-   it hands on. The files in `R` hold the detail; the last block is the
-   loop's answer.
+   `Stage: <name>` (`<job>` when it has one), then `done`, `stopped` or `skipped`, then what it found
+   in one to five lines with numbers, then the newest `Live count` block exactly as a command printed it
+   (`loops board`, `job-state --state`, `plan report`; never retold in words), then what it hands on.
+   The files in `R` hold the detail; the last block is the loop's answer.
 5. **Proof by read-back.** A write is done only when a live read-back shows
    it; a device result only with the version the device showed and how the
    refetch was proven ([rules](references/rules.md) § Evidence). A
@@ -448,28 +444,32 @@ The testing loops close as their own SKILL.md says, and the scope loop as
 [tickets](references/stages/tickets.md) § Finish says; step 6 applies to every loop.
 
 1. Every data change the run made is restored: `data-undo.mjs check --run <R>`
-   exits 0 (the restore step, [undo log](../loop-test-data/references/undo-log.md)).
-   A change still pending goes to the person's list in the closing summary.
+   exits 0 (the restore step, [undo log](../loop-test-data/references/undo-log.md)). A change still pending goes to the person's list in the closing summary.
+   Every test row the run left behind is listed, and the person is asked once,
+   in one delete question, whether to remove them
+   ([approvals](references/approvals.md) § Rules for every approval). A row the
+   run needed open, live or paused is ended, or deleted, and read back `final`
+   ([seed](../loop-test-data/references/seed.md) step 7).
 2. Every reservation and page lock released, and every WEB browser closed
    (`B close`); simulators the run started named if they still run.
-3. `ua plan finish` for a plan the run ran; `UnifyApps Headless task end` for chat
-   work; `ua memory remember` only for what the files do not hold (a device
-   trap found, a decision the person made).
+3. `loops run finish --run <R>` refuses while a check has no result, an issue it found is open, or a
+   job is still left or in retest: run or retest what it names, or escalate, then run it again;
+   a pass sets `finished`. Then `ua plan finish` for each plan the run ran;
+   `ua task end` for chat work; `ua memory remember` only for what the files do not hold.
 4. **The sheets** (`fix` and `build`): `loops shots compose --run <R> --open`
    writes `R/shots/sheets/` and opens it for the person: a BEFORE | AFTER
    sheet of every fix verified on a screen, or a sheet of every page built
    ([formats](references/formats.md) § Shots). Never read a sheet into the
    context.
 5. `loops log append --run <R> '{"type":"run.end","outcome":…}'` with the
-   outcome and the counts;
-   `board.json` gets `finished: true`, then `loops board`.
+   outcome and the counts.
 6. **Self-review** ([self-review](references/self-review.md)): `loops signals finish --run <R> --json`, then `R/self-review.md` (what in this loop's text,
    briefs, scripts or tools made the run slower or wrong, from `R`'s files, never a transcript), and the records it says are due named in the summary with an offer of `/ua:give-feedback`. Nothing is sent unless the person runs it.
 7. The closing summary: the loop's own shape, every count from the files in
    `R`; the path of every sheet, and the shots it left out with why; what is
    left as drafts (seen in the Preview app, or on WEB on the builder preview
-   route; a client build gets them only after the person publishes); the next
-   step it offers, never a publish; last, the `Loop review: …` line from step 6. The report is not offered unless the
+   route; a client build gets them only after the person publishes); the
+   gate's live count table and `Not checked:` lines as it printed them; the next step it offers, never a publish; last, the `Loop review: …` line from step 6. The report is not offered unless the
    person asks how the run went.
 
 ## References

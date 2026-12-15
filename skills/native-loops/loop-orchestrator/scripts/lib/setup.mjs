@@ -24,6 +24,8 @@ export function planSetup(doctor, { config = {}, source = null, count = null, pl
   const actions = [];
   const manual = [];
   const broken = (tool) => tools[tool] && tools[tool].ok === false;
+  // Off a Mac every MOBILE install (Rosetta, the runtime, baguette, argent, the pool) is for iOS simulators, so none is offered.
+  if (tools.xcode?.data?.needsMac) return { actions, manual: [{ id: 'xcode', step: 'MOBILE loops need a Mac (they run iOS simulators)', why: tools.xcode.detail }] };
   if (broken('node')) manual.push({ id: 'node', step: tools.node.fixCommand, why: tools.node.detail });
   if (broken('xcode')) manual.push({ id: 'xcode', step: tools.xcode.fixCommand, why: tools.xcode.detail });
   if (broken('rosetta')) {

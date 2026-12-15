@@ -318,6 +318,10 @@ tenant before a migration:
   directly editing a metadata list.
 - Object-valued properties do not preserve JSON key order. Compare parsed
   structures, not serialized strings.
+- An array written to a property declared `object` has been stored as an empty
+  `{}`. Every item was lost, and the node still finished `COMPLETED` with no
+  error. A list needs a property declared `array`; read the field back after the
+  first write.
 - An object type may be retired by an update that marks it deleted rather than
   by a dedicated delete endpoint. Verify current tenant support before relying
   on this lifecycle.
@@ -573,6 +577,21 @@ For updates with `skipIfBlank: true`, an empty string has been skipped while
 boolean `false` was still written. Do not treat `false` as an omitted value.
 Test absent, empty-string, `false`, and UNSET inputs separately when they carry
 different meanings in the accepted contract.
+
+### Analytics-store objects see writes late
+
+On an `ANALYTICS_BY_UNIFY_APPS` object, writes can take minutes to show up
+in reads. In observed runs:
+
+- a filter-based bulk update answered `updated: 0` and a delete by filter
+  answered `count: 0`, then the change appeared about two minutes later;
+- `fetch_records` and get by ID missed rows written moments before;
+- a single-record update by ID and `delete_record_by_id` took effect at once.
+
+A zero count or missing row immediately after a write can reflect the delay.
+Wait a few minutes and read again before retrying. A repeat run applied the
+change twice in one test. Prefer per-record updates and deletes by ID when
+you know the record IDs.
 
 ### Bulk create
 

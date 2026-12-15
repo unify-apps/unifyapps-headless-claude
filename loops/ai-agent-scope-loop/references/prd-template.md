@@ -1,6 +1,6 @@
 # The PRD of an AI agent
 
-The shape every `/ua:ai-agent-scope-loop` run writes. Every section but Current state appears;
+The shape every `ua:ai-agent-scope-loop` run writes. Every section but Current state appears;
 one with nothing yet says `Open` and names who answers it. Requirements are
 numbered `R<n>`, their acceptance lines `A<n>.<m>`; the build loop proves the
 acceptance lines with test messages, and the test loops turn them into an
