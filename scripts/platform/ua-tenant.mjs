@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homeForCwd, readState, assertStarted } from '../folder/local.mjs';
-import { normalizeTenant, UaError } from '../lib/contracts.mjs';
+import { isFirewallRefusal, normalizeTenant, UaError } from '../lib/contracts.mjs';
 import { readCookie, tenantMcpFor } from './auth.mjs';
 import { tenantFetch, USER_AGENT } from './tenant-fetch.mjs';
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -38,8 +38,12 @@ export function makeApi(tenant) {
       if (error instanceof UaError) throw error;
       throw new UaError('PLATFORM_UNREACHABLE', { host: tenant.tenant });
     }
-    if (response.status === 401 || response.status === 403) throw new UaError('AUTH_EXPIRED', { host: tenant.tenant });
     const text = await response.text();
+    // A firewall in front of the tenant answers 403 with its own page; that is not a sign-out.
+    if (isFirewallRefusal({ status: response.status, server: response.headers.get('server'), contentType: response.headers.get('content-type'), body: text })) {
+      throw new UaError('TENANT_FIREWALL', { host: tenant.tenant, status: response.status });
+    }
+    if (response.status === 401 || response.status === 403) throw new UaError('AUTH_EXPIRED', { host: tenant.tenant });
     let data; try { data = JSON.parse(text); } catch { data = text; }
     return { ok: response.ok, status: response.status, body: data, text };
   };
@@ -64,7 +68,11 @@ export function makeDownload(tenant) {
       if (error instanceof UaError) throw error;
       throw new UaError('PLATFORM_UNREACHABLE', { host: tenant.tenant });
     }
-    if (response.status === 401 || response.status === 403) throw new UaError('AUTH_EXPIRED', { host: tenant.tenant });
+    if (response.status === 401 || response.status === 403) {
+      // A firewall in front of the tenant answers 403 with its own page; that is not a sign-out.
+      const firewall = isFirewallRefusal({ status: response.status, server: response.headers.get('server'), contentType: response.headers.get('content-type') });
+      throw new UaError(firewall ? 'TENANT_FIREWALL' : 'AUTH_EXPIRED', { host: tenant.tenant, ...(firewall ? { status: response.status } : {}) });
+    }
     const location = response.headers.get('location');
     if (!location) return { ok: response.ok, status: response.status, text: await response.text() };
     if (!location.startsWith('https://')) return { ok: false, status: response.status, text: '' };

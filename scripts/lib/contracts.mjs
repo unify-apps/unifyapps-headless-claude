@@ -441,8 +441,30 @@ export function confirmRequiredOf(text) {
 
 const detail = (details, ...keys) => keys.map((key) => String(details?.[key] ?? "").trim());
 
+/**
+ * Whether a 401 or 403 came from a firewall in front of the tenant (an AWS WAF on its
+ * load balancer, a CDN) rather than from UnifyApps. The platform and llm-tools answer
+ * in JSON; a firewall answers with its own HTML page, often naming its load balancer in
+ * `server`. Read as a sign-out, a firewall's 403 sends people to sign in again for
+ * nothing, so this is checked before a refusal is called a sign-out.
+ */
+export function isFirewallRefusal({ status, server, contentType, body } = {}) {
+  if (status !== 401 && status !== 403) return false;
+  if (/\b(awselb|cloudfront|akamai|cloudflare)/iu.test(String(server ?? ""))) return true;
+  if (/\btext\/html\b/iu.test(String(contentType ?? ""))) return true;
+  return /^\s*</u.test(String(body ?? ""));
+}
+
 export function errorMessage(code, details = {}) {
   if (code === "AUTH_EXPIRED") return `Signed out of ${detail(details, "host")[0]}. Sign in again to continue.`;
+  if (code === "TENANT_FIREWALL") {
+    const [host, tool, status] = detail(details, "host", "tool", "status");
+    return `${host}'s firewall refused ${tool || "the call"} (HTTP ${status || 403} from its load balancer) before it reached UnifyApps. The sign-in is fine, so do not sign in again. A firewall rule matched the request: its size, or text in it such as a ../ path, a URL with an IP address, or HTML like onclick=. The tenant's infra team can see which rule; give them the tool and the time.`;
+  }
+  if (code === "REQUEST_REFUSED") {
+    const [host, tool, status] = detail(details, "host", "tool", "status");
+    return `${host} refused ${tool || "the call"} with HTTP ${status || 403}, though the sign-in still answers, so do not sign in again.`;
+  }
   if (code === "SIGN_IN_READ_FAILED") {
     const [host, store, reason] = detail(details, "host", "store", "reason");
     const name = store || "the secret store";

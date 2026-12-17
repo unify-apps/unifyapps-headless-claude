@@ -19,7 +19,7 @@ const setup = new Set(['state next', 'state resolve','solution resolve', 'soluti
 // What a folder connected to a tenant with no solution open may still run. The
 // `task` area answers questions about the tenant, so it runs there too.
 const tenantOnly = new Set(['solution mcp-setup', 'workspace list']);
-const exitCodes = { USAGE: 2, FOLDER_SOLUTION_MISMATCH: 2, FOLDER_CONTENT_CONFLICT: 2, TENANT_BINDING_CONFLICT: 2, WORKSPACE_MISMATCH: 2, AUTH_EXPIRED: 3, PERMISSION_REQUIRED: 3, MODULE_DISABLED: 3, PLAN_INTERRUPTED: 5, PLATFORM_UNREACHABLE: 6, MCP_SETUP_FAILED: 6, SIGN_IN_READ_FAILED: 6 };
+const exitCodes = { USAGE: 2, FOLDER_SOLUTION_MISMATCH: 2, FOLDER_CONTENT_CONFLICT: 2, TENANT_BINDING_CONFLICT: 2, WORKSPACE_MISMATCH: 2, AUTH_EXPIRED: 3, PERMISSION_REQUIRED: 3, MODULE_DISABLED: 3, PLAN_INTERRUPTED: 5, PLATFORM_UNREACHABLE: 6, MCP_SETUP_FAILED: 6, SIGN_IN_READ_FAILED: 6, TENANT_FIREWALL: 6, REQUEST_REFUSED: 3 };
 
 /**
  * Claude Code keeps the plugin folder a session started with, while a copy

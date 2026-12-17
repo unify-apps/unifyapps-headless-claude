@@ -41,7 +41,7 @@ import { UA_HOME, canonicalCwd, readRecords, readRegistry, readState, sessionFor
 import { serverLiveSession } from './folder/claude-process.mjs';
 import { parsePlan } from './lib/formats.mjs';
 import { approveFolder } from './lib/session-paths.mjs';
-import { confirmRequiredText, GLOBAL_WORKSPACE_NAME, isTenantOnlyRead, normalizeTenant, UaError, SOLUTION_TAG, workspaceHeaders } from './lib/contracts.mjs';
+import { confirmRequiredText, GLOBAL_WORKSPACE_NAME, isFirewallRefusal, isTenantOnlyRead, normalizeTenant, UaError, SOLUTION_TAG, workspaceHeaders } from './lib/contracts.mjs';
 import { isGlobalWorkspace, landsOutsideWorkspace, withWorkspace, workspaceAllows, writeTargets } from './lib/workspace-gate.mjs';
 import { repairEntityWorkspace, resolveWorkspace, workspaceOfEntity } from './platform/workspaces.mjs';
 import { handBuiltAuthPage } from './lib/auth-pages.mjs';
@@ -812,6 +812,23 @@ export function moduleOffText({ host }) {
     + 'A tenant admin enables the module for the tenant. '
     + `If it was just enabled, wait a minute, or sign out of ${host} and sign in again with /ua:setup.`;
 }
+// The error a tool call's HTTP 401 or 403 becomes. A firewall in front of the tenant
+// answers 403 with its own page before the call reaches UnifyApps, and llm-tools
+// answers a permission refusal with 401 too, so neither is read as a sign-out: the
+// firewall's page is named as it is, a sign-in that still answers is a refused call
+// (the raw reply is never shown), and only a sign-in that no longer answers (or cannot be read) is one.
+async function httpRefusalError(ctx, response, tool, signInOf) {
+  const status = response.status;
+  let body = '';
+  try { body = typeof response.text === 'function' ? await response.text() : ''; } catch { /* no body to read */ }
+  const header = (name) => response.headers?.get?.(name) ?? '';
+  if (isFirewallRefusal({ status, server: header('server'), contentType: header('content-type'), body })) {
+    return new UaError('TENANT_FIREWALL', { host: ctx.tenant, status, ...(tool ? { tool } : {}) });
+  }
+  if (await signInOf(ctx) !== 'valid') return new UaError('AUTH_EXPIRED', { host: ctx.tenant });
+  return new UaError('REQUEST_REFUSED', { host: ctx.tenant, status, ...(tool ? { tool } : {}) });
+}
+
 // The error a refusal becomes, or null to hand the tenant's own reply back: a
 // check the tenant could not finish says to try again in its own words.
 async function refusalError(ctx, tool, kind, signInOf) {
@@ -1267,7 +1284,7 @@ export function createBridge(target, { context = bridgeContext, request = fetch,
         },
         body,
       }, { base: url, cookie: ctx.cookie, fetchImpl: request });
-      if (response.status === 401 || response.status === 403) throw new UaError('AUTH_EXPIRED', { host: ctx.tenant });
+      if (response.status === 401 || response.status === 403) throw await httpRefusalError(ctx, response, msg.params?.name, signInOf);
       if (response.status === 202 || response.status === 204) return { response, text: null };
       if (!response.ok) throw new UaError('PLATFORM_UNREACHABLE', `Tenant MCP returned HTTP ${response.status}.`, { host: ctx.tenant, status: response.status });
       return { response, text: await responseText(response, msg, ctx.tenant) };

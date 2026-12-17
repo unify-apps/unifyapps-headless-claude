@@ -4,6 +4,10 @@ What changed in each release of UnifyApps Headless for Claude Code.
 
 ## Unreleased
 
+- A call the tenant's firewall blocks no longer says you are signed out. A 401 or
+  403 from the load balancer in front of the tenant now says the firewall refused
+  it and the sign-in is fine, and any other refusal says "Signed out" only when
+  the sign-in has really ended.
 - Five front doors take every ask: `/ua:build-loop`, `/ua:repair-loop`,
   `/ua:scope-loop`, `/ua:test-loop` and `/ua:review-loop`. Each one reads
   what you asked, splits it into pieces and gives each piece to the loop that
