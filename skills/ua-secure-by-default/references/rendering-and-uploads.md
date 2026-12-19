@@ -1,6 +1,6 @@
 # What a page shows, and what a user uploads
 
-Two places where data the build did not write reaches somewhere it can run.
+Three places where data the build did not write reaches somewhere it can run.
 
 ## Outside text stays text
 
@@ -51,19 +51,19 @@ false.
   the requirement needs, such as `pdf` or `png`, rather than blocking a list.
   `svg` and `html` can run code in a browser, so never allow them unless the
   requirement needs them.
-- **When the block has no setting for a limit**, build the rest and add an
-  `unverified` line naming the limit the platform does not let you set.
-  Checking a file's real content, and scanning it for malware, belong to the
-  platform; name them in the same way when the requirement needs them.
+- **When the block has no setting for a limit**, build the rest and add a
+  `Security:` line naming the limit the platform does not let you set.
+- **Check the real type again where the file lands.** The block's limits run in
+  the browser. The automation that receives the file checks its real type and
+  size before using it ([automations.md](automations.md) rule 35). Scanning it
+  for malware belongs to the platform; name it in a `Security:` line when the
+  requirement needs it.
 - **Never build a path from a file name.** Store a file under an id the build
   makes, and keep the original name only as a field to show. A name with
   `../`, a double ending (`invoice.pdf.html`) or odd characters is an attack.
 - **Check the owner on download too.** A file's link is an id like any other,
   and a stored file has the same owner check as the record it belongs to
   ([access-control.md](access-control.md)).
-- **A spreadsheet or CSV export is data, not a document.** A cell starting
-  with `=`, `+`, `-` or `@` runs as a formula when someone opens the export in a
-  spreadsheet app. Put a `'` before such a cell on export.
 
 ## Exports and documents made from data
 
@@ -71,9 +71,13 @@ The same rule, going out. A PDF, an email body or a webhook payload built by
 joining record text holds whatever that text holds. Build them from templates
 with bound fields.
 
+**A spreadsheet or CSV export is data, not a document.** A cell starting with
+`=`, `+`, `-` or `@` runs as a formula when someone opens the export in a
+spreadsheet app. Put a `'` before such a cell on export.
+
 ## What proves it
 
 The stored config, read back: each block's HTML attributes, each HTML column
 and each page code side read in full, with data only as a binding in an allowed
-place. For uploads: the limits the block's settings hold, read back, and an
-`unverified` line for each limit it could not hold.
+place. For uploads: the limits the block's settings hold, read back, and a
+`Security:` line for each limit it could not hold.

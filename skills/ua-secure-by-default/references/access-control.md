@@ -35,8 +35,8 @@ The `update_object_settings` step of `apply_object_batch`, with
 
 | Value | What it does | When you may write it |
 |---|---|---|
-| `skipPermissionsFilter: true` | by its name, the object's records stop being filtered by the caller's permissions *(unverified: no UnifyApps Headless doc says what it does)* | only when the request says, in the person's own words, that everyone may read this object |
-| `external: true` | *(unverified: no UnifyApps Headless doc says what it does)* | only when a named requirement asks for it |
+| `skipPermissionsFilter: true` | by its name, the object's records stop being filtered by the caller's permissions *(unverified: not documented)* | only when the request says, in the person's own words, that everyone may read this object |
+| `external: true` | *(unverified: not documented)* | only when a named requirement asks for it |
 
 Never set either one to make a build work. A read that returns nothing is a
 permissions problem to solve, not a filter to remove. A task that cannot go on
@@ -77,9 +77,9 @@ requirement names (`api-access`).
 
 ## Roles and permission groups
 
-No UnifyApps Headless tool creates a permission group yet. Read the groups with
+No tool creates a permission group. Read the groups with
 `get_permission_group_options`. When a build needs a new one, build the rest,
-and add one `unverified` line naming the group, what it should allow, and
+and add one `Security:` line naming the group, what it should allow, and
 that an admin must set it. Never widen object access to make up for a
 missing group.
 
@@ -268,4 +268,4 @@ and carries the full owner check. A case id is an id the caller sends. See
 The stored filter or condition, read back, with the owner check in it. For
 anything two users can reach, one test where a second user asks for the first
 user's record and is refused, when your tools can run as a second user. When
-they cannot, add an `unverified` line saying this test is still needed.
+they cannot, add a `Security:` line saying this test is still needed.

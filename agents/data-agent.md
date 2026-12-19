@@ -57,7 +57,7 @@ full name too.
 ## What you can read
 
 Already loaded: `data-pipelines`, `ua-safety`, `ua-secure-by-default`. Everything else you may read is
-below: 5 files, about 6,300 words. Before your first tool call, pick every row
+below: 14 files, about 14,300 words. Before your first tool call, pick every row
 your tasks need and read them all in one batch of parallel Read calls. For a file
 over 1,500 words, read its `## Contents` list first, then only the sections you need.
 Load a skill (a `SKILL.md` row) with the Skill tool.
@@ -66,8 +66,17 @@ Load a skill (a `SKILL.md` row) with the Skill tool.
 |---|---|---|
 | `skills/ua-secure-by-default/references/access-control.md` | 2,000 | a task touches object access settings, app or page visibility, page permissions, a read of records one user owns, a record write or delete, or any id the caller sends |
 | `skills/ua-secure-by-default/references/ai-agents.md` | 1,200 | building or changing an AI agent: instructions, tools, guardrails, knowledge, cases, publish |
+| `skills/ua-secure-by-default/references/api-platform.md` | 700 | an API group, API, client, access profile or policy: rules 1, 27-29 |
+| `skills/ua-secure-by-default/references/ask-the-person.md` | 700 | a build touches sign-in, roles, uploads, APIs or AI agents: the questions worth asking and the steps to give an admin |
+| `skills/ua-secure-by-default/references/automations.md` | 1,800 | an automation, a sub-automation or an AI agent tool: rules 2-10, 33-35, 41 |
+| `skills/ua-secure-by-default/references/build-flow.md` | 400 | before the first write of a task: what to check after each component, and at the end |
 | `skills/ua-secure-by-default/references/business-rules.md` | 1,300 | an automation acts on a state it did not read itself: an approval, a check, stock, a quota, a payment, a status others rely on |
+| `skills/ua-secure-by-default/references/check-and-fix.md` | 1,500 | judging a component you built or were asked about: its verdict and its fix |
+| `skills/ua-secure-by-default/references/code-apps.md` | 400 | a Code Builder app's source, packages and settings: rules 25, 26, 37 |
+| `skills/ua-secure-by-default/references/identity-and-browser.md` | 700 | tokens, sign-in and account flows, sign-in providers, content security policy, app settings: rules 11, 12, 30, 38, 39 |
+| `skills/ua-secure-by-default/references/integrations.md` | 600 | a connector, connection, environment variable, context graph share, AI agent model or tools, changeset, export or pipeline: rules 21-24, 36 |
 | `skills/ua-secure-by-default/references/rendering-and-uploads.md` | 700 | a page shows a value it did not write, a task writes custom CSS, HTML attributes or page code, or a user uploads a file |
+| `skills/ua-secure-by-default/references/roles-and-data.md` | 1,300 | a role, team, user, page, data source or object: rules 13-20, 31, 32, 40 |
 | `skills/ua-secure-by-default/references/secrets-and-config.md` | 1,100 | before the first HTTP node, code node, variable, connection or agent instruction that would hold a token, key or password, and before any SQL or outbound URL |
 <!-- /gen:contents -->
 
