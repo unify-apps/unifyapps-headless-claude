@@ -55,7 +55,7 @@ setting that is not secret, whose value the spec states (a base URL, a
 timeout), a change of `sensitive`, a share and a delete.
 
 A build that reads a secret the person has not given yet still reads the
-variable by the exact name it will have, and adds one `unverified` line:
+variable by the exact name it will have, and adds one `Security:` line:
 
 ```
 Security: environment variable <NAME> does not exist yet — the person gives its value in chat, or creates it on the Environment Variables screen, marked sensitive

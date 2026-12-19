@@ -11,7 +11,7 @@
 - Cases
 - Publishing
 
-Read this with `agent-builder`. Of the six guardrail rules, your tools can
+Read this with `agent-builder`. Of the six guardrail settings, your tools can
 write only the denied topics. So an agent is never made safe by UnifyApps Headless alone.
 Set what you can, read back what you cannot, and say which is which.
 
@@ -19,7 +19,7 @@ Set what you can, read back what you cannot, and say which is which.
 
 `read_guardrails` reports two shapes:
 
-- **Five of the six rules are on when their key exists** on the record. There
+- **Five of the six settings are on when their key exists** on the record. There
   is no per-rule `enabled`.
 - **PII masking is the exception.** It is `RedactSensitiveInformation` on the
   record and `redactsSensitiveData` in the reply. It has `enabled` on each
@@ -51,16 +51,16 @@ Report the five by whether the key exists, and PII masking by each part's own
 
 ## What your tools cannot set
 
-The five guardrail rules other than denied topics, PII masking among them.
+The five guardrail settings other than denied topics, PII masking among them.
 Prerequisite actions, channels, schedules, memory profiles and teams. Also,
-named as the agent's settings screen may show them *(unverified: no UnifyApps Headless tool
-or doc names them)*: whether a knowledge source reads with the end user's own
+named as the agent's settings screen may show them *(unverified: no tool or doc
+names them)*: whether a knowledge source reads with the end user's own
 connection, a limit on the model's training-data date, and whether the user's
 details are sent to the model.
 
 Never reach past the tools to set them. Read the ones you can read, report the
 state you found (on, off or absent), and for each one the agent needs and does
-not have, add one `unverified` line:
+not have, add one `Security:` line:
 
 ```
 Security: <control> is off on <agent name> — needs an admin to turn it on in the agent's settings
@@ -115,7 +115,7 @@ will fill it, and a user can make it fill someone else's. The automation reads
   inputs to what the requirement names.
 - When one user's question must not return another user's documents, the
   knowledge source must read with the end user's connection. No tool sets
-  that. Add the `unverified` line above.
+  that. Add the `Security:` line above.
 - Documents make "I don't know" harder: a passage that nearly answers a
   question reads to the model as permission to answer. Test with questions the
   documents *nearly* answer.
@@ -129,8 +129,8 @@ most likely way one user reads another's chat. The automations behind the
 agent's tools check the owner as [access-control.md](access-control.md) says.
 
 `send_test_message` takes a `userId`. Whether it runs the question as that user
-is *(unverified)*. Do not report a cross-user test as passed on it alone. Add an
-`unverified` line that a cross-user case test is still needed, unless the task
+is *(unverified)*. Do not report a cross-user test as passed on it alone. Add a
+`Security:` line that a cross-user case test is still needed, unless the task
 gives you a way that is proved.
 
 `send_test_messages` gives a `caseId` per question, except a question that made
@@ -147,7 +147,7 @@ report holds:
 - the tool list;
 - the knowledge it reads;
 - the owner check of every tool that writes;
-- the controls that are still missing, as `unverified` lines.
+- the controls that are still missing, as `Security:` lines.
 
 A publish is the moment the agent can be reached, so a missing control is no
 longer a to-do after it.

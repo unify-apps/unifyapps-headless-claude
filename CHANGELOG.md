@@ -4,6 +4,16 @@ What changed in each release of UnifyApps Headless for Claude Code.
 
 ## Unreleased
 
+- `/ua:ua-security-review` checks the security of a page, automation, object,
+  role, API, connector, AI agent or code app, a whole app, or a whole solution,
+  and writes a report with a verdict per part (Following, Misconfigured,
+  Vulnerable or Not checked), why, and the fix. It changes nothing until you
+  say yes to a fix.
+- Builders follow 41 more security best practices: API sign-in, keys, rate
+  limits and CORS, tokens and sign-in providers, role and team grants,
+  certificate checks, run logging, cache keys, file link expiry, content
+  security policy, code apps and exports. The code app builder now follows the
+  security rules too.
 - Five front doors take every ask: `/ua:build-loop`, `/ua:repair-loop`,
   `/ua:scope-loop`, `/ua:test-loop` and `/ua:review-loop`. Each one reads
   what you asked, splits it into pieces and gives each piece to the loop that

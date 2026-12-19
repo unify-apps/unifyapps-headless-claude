@@ -125,15 +125,15 @@ arrive together.
   by its key, and call it "already done" only when the row is there. Any other
   error stays an error.
 - For a status change, prefer `storage_by_unifyapps_update_records` in `SINGLE`
-  mode with a filter on the current status (`PENDING`). It has behaved like a
+  mode with a filter on the current status (`PENDING`). It acts as a
   guarded update: it updates by the row's current version, so a second run that
   lost the race got `false` and changed nothing (`automation-runtime` runtime
   facts). Check the result and read the
   row back.
 - No storage operation in the UnifyApps Headless docs adds to or takes from a number in one
-  step *(unverified: none is documented, not proved missing)*. A read-then-write on a
+  step *(unverified: not documented)*. A read-then-write on a
   stock or seat count can oversell when two runs overlap. When oversell matters,
-  build the guarded update above, and add an `unverified` line that the count is
+  build the guarded update above, and add a `Security:` line that the count is
   not protected from two runs at once.
 
 ## Values the caller does not choose
@@ -154,7 +154,7 @@ Work these out on the server from the source, every time:
   item from the sending system. Refuse repeats by the sender's event id with a
   unique index. Checking the sender's signature needs the raw body and headers,
   which the `webhook` trigger does not document giving you. Check with
-  `get_operation_schema` first. When you cannot check it, add an `unverified`
+  `get_operation_schema` first. When you cannot check it, add a `Security:`
   line that the webhook's sender is not verified.
 - **A callable reached from a `PUBLIC` app** may have no signed-in user. Every
   rule it applies is applied to data, not to identity
